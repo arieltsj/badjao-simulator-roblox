@@ -5,3 +5,8 @@
 *.rbxlx.lock
 sourcemap.json
 Packages/
+
+# Blender build outputs (rebuild with tools/blender/build.ps1)
+tools/blender/exports/
+*.blend1
+__pycache__/

@@ -37,7 +37,7 @@ local L = {
 	Hwy = { X = -194, Road = 52, Walk = 10 },
 	Main = { Z = 80, Road = 24, Walk = 10, Park = 8 }, -- the parking lane is on the commercial side only
 	Biz = { AveX = 350, StreetZ = -120, Road = 24, Walk = 8 },
-	Footbridge = { Z = -20, Deck = 20, Width = 9 },
+	Footbridge = { Z = -20, Deck = 20, Width = 12 }, -- widened from 9 (user, 2026-12-15)
 	RiverWalk = { Z = -120, W = 12 }, -- flat footbridge over the east river, in line with the business street
 	Bay = { Z0 = -120, Z1 = -60, W = 10 }, -- jeepney stop on the highway's east (Plaza) curb
 	Wall = { H = 32, T = 4 },
@@ -600,7 +600,8 @@ local function overpass(infra)
 	local f = fresh(infra, "Overpass")
 	local o = L.Footbridge
 	local y, w = o.Deck, o.Width
-	local x0, x1 = WEST_EDGE - 15, EAST_EDGE + 10 -- west landing in the TODA strip, east landing in the Plaza
+	-- west landing in the TODA strip, east landing in the Plaza (its stair clears the sidewalk)
+	local x0, x1 = WEST_EDGE - 15, EAST_EDGE + 11
 	local z = o.Z
 	local GREEN = Color3.fromRGB(70, 130, 90)
 	box(f, CFrame.new((x0 + x1) / 2, y - 0.75, z), Vector3.new(x1 - x0, 1.5, w), C.Concrete, Enum.Material.Concrete, { Name = "Deck" })
@@ -622,8 +623,10 @@ local function overpass(infra)
 	railing(Vector3.new(x0 + 0.2, y, zs), Vector3.new(x0 + 0.2, y, zn))
 	railing(Vector3.new(x1 - 0.2, y, zs), Vector3.new(x1 - 0.2, y, zn))
 	-- roof (Filipino footbridges are usually covered)
+	local bays = math.max(1, math.floor((x1 - x0 - 4) / 12 + 0.5))
 	for _, sz in { -1, 1 } do
-		for px = x0 + 2, x1 - 2, 12 do
+		for i = 0, bays do
+			local px = x0 + 2 + i * (x1 - x0 - 4) / bays
 			box(f, CFrame.new(px, y + 4.5, z + sz * (w / 2 - 0.2)), Vector3.new(0.4, 9, 0.4), GREEN, Enum.Material.Metal, { Name = "RoofPost" })
 		end
 	end
@@ -637,7 +640,17 @@ local function overpass(infra)
 	-- stairs run south (+Z) from each landing
 	stairs(f, Vector3.new(x0 + w / 2 - 0.5, 0, z + w / 2), Vector3.zAxis, w - 1, y)
 	stairs(f, Vector3.new(x1 - w / 2 + 0.5, 0, z + w / 2), Vector3.zAxis, w - 1, y)
+	-- the Blender footbridge (HighwayKit.luau), when the kit is loaded
+	if game:GetService("ServerStorage"):FindFirstChild("HighwayKit") then
+		require(script.Parent.HighwayKit).convertOverpass(f)
+	end
 	return f
+end
+
+-- Rebuild only the footbridge over the highway.
+function Town.rebuildOverpass()
+	local map = workspace:FindFirstChild("Map")
+	return overpass(map and map:FindFirstChild("Infra") or folder(workspace, "Map"))
 end
 
 ------------------------------------------------------------------ zones

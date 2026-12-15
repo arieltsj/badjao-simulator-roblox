@@ -6,6 +6,11 @@
 --   Windshield the glass the player wipes (the wipe prompt goes here)
 --   Grime      a dirty film just outside the windshield; hidden once the car is wiped
 --   Driver     a head behind the wheel
+-- When ServerStorage.VehicleKit (the Blender vehicle kit, tools/worldkit/VehicleKit.luau) is loaded,
+-- the body is its meshes instead: Body (the paint colour), Trim, Glass, Headlight, Taillight - five
+-- parts per car instead of ~20, which the client moves every frame.
+
+local ServerStorage = game:GetService("ServerStorage")
 
 local CarModels = {}
 
@@ -61,12 +66,34 @@ local function windshield(m: Model, w: number, y0: number, z0: number, y1: numbe
 	local len = math.sqrt((y1 - y0) ^ 2 + (z1 - z0) ^ 2)
 	local tilt = math.atan2(z1 - z0, y1 - y0) -- lean back toward +Z
 	local cf = CFrame.new(mid) * CFrame.Angles(tilt, 0, 0)
-	local glass = part(m, "Windshield", V(w, len, 0.12), cf, GLASS, Enum.Material.Glass)
+	local glass = part(m, "Windshield", V(w, len, 0.12), cf, GLASS, Enum.Material.SmoothPlastic)
 	glass.Transparency = 0.35
 	local grime = part(m, "Grime", V(w - 0.2, len - 0.2, 0.05), cf * CFrame.new(0, 0, -0.1), Color3.fromRGB(120, 100, 70))
 	grime.Transparency = 0.35
 	grime.Material = Enum.Material.Sand
 	part(m, "Driver", V(1.1, 1.1, 1.1), CFrame.new(-1.2, y1 - 0.9, z1 + 1.3), SKIN[rng:NextInteger(1, #SKIN)], nil, Enum.PartType.Ball)
+end
+
+-- Clone the kit's <base>_* meshes into the car (built at the origin). False when the kit is missing.
+local MESH_NAME = { Body = "Body", Trim = "Trim", Glass = "Glass", Head = "Headlight", Tail = "Taillight" }
+local function meshes(m: Model, base: string, color: Color3): boolean
+	local kit = ServerStorage:FindFirstChild("VehicleKit")
+	if not kit or not kit:FindFirstChild(base .. "_Body") then
+		return false
+	end
+	for _, src in kit:GetChildren() do
+		local b, suffix = src.Name:match("^(%a+)_(%a+)$")
+		if b == base and suffix and src:IsA("MeshPart") then
+			local c = src:Clone()
+			c.Name = MESH_NAME[suffix] or suffix
+			if suffix == "Body" then
+				c.Color = color
+			end
+			c.Parent = m
+		end
+	end
+	m:SetAttribute("Mesh", true)
+	return true
 end
 
 local function finish(m: Model, kind: string): Model
@@ -78,14 +105,18 @@ local function finish(m: Model, kind: string): Model
 end
 
 local function sedan(m: Model, color: Color3, rng: Random)
+	if meshes(m, "Sedan", color) then
+		windshield(m, 4.9, 2.8, -3.4, 4.7, -1.75, rng)
+		return
+	end
 	wheels(m, 2.65, { -4.2, 4.2 }, 2.3)
 	part(m, "Body", V(5.6, 1.7, 13), CFrame.new(0, 1.95, 0), color, Enum.Material.SmoothPlastic)
 	part(m, "Bumper", V(5.8, 0.6, 0.5), CFrame.new(0, 1.35, -6.6), DARK)
 	part(m, "Bumper", V(5.8, 0.6, 0.5), CFrame.new(0, 1.35, 6.6), DARK)
-	part(m, "Cabin", V(5, 1.8, 4.6), CFrame.new(0, 3.7, 0.4), GLASS, Enum.Material.Glass).Transparency = 0.3
+	part(m, "Cabin", V(5, 1.8, 4.6), CFrame.new(0, 3.7, 0.4), GLASS, Enum.Material.SmoothPlastic).Transparency = 0.3
 	part(m, "Roof", V(5.2, 0.3, 4.2), CFrame.new(0, 4.75, 0.5), color)
 	windshield(m, 4.9, 2.8, -3.4, 4.7, -1.75, rng)
-	part(m, "RearWindow", V(4.9, 2.3, 0.12), CFrame.new(0, 3.75, 3.35) * CFrame.Angles(math.rad(-40), 0, 0), GLASS, Enum.Material.Glass).Transparency = 0.35
+	part(m, "RearWindow", V(4.9, 2.3, 0.12), CFrame.new(0, 3.75, 3.35) * CFrame.Angles(math.rad(-40), 0, 0), GLASS, Enum.Material.SmoothPlastic).Transparency = 0.35
 	lights(m, 2.8, 2.2, -6.5, 6.5)
 end
 
@@ -95,7 +126,8 @@ BUILDERS.Sedan = sedan
 
 BUILDERS.Taxi = function(m, color, rng)
 	sedan(m, color, rng)
-	local sign = part(m, "TaxiSign", V(2.4, 0.7, 0.9), CFrame.new(0, 5.25, 0.5), Color3.fromRGB(250, 210, 40))
+	local signY = if m:GetAttribute("Mesh") then 5.05 else 5.25
+	local sign = part(m, "TaxiSign", V(2.4, 0.7, 0.9), CFrame.new(0, signY, 0.5), Color3.fromRGB(206, 170, 82))
 	for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
 		local gui = Instance.new("SurfaceGui")
 		gui.Face = face
@@ -115,11 +147,18 @@ end
 
 -- Boxy AUV (the "FX"): tall cabin running to the back, upright windshield.
 BUILDERS.AUV = function(m, color, rng)
+	if meshes(m, "AUV", color) then
+		for _, s in { -1, 1 } do
+			part(m, "Stripe", V(0.05, 0.4, 13.6), CFrame.new(s * 2.97, 2.5, 0), Color3.fromRGB(214, 208, 196))
+		end
+		windshield(m, 5.5, 3.15, -3.3, 5.5, -2.7, rng)
+		return
+	end
 	wheels(m, 2.8, { -4.6, 4.4 }, 2.4)
 	part(m, "Body", V(5.9, 2, 14), CFrame.new(0, 2.1, 0), color)
 	part(m, "Bumper", V(6.1, 0.6, 0.5), CFrame.new(0, 1.4, -7.1), DARK)
 	part(m, "Bumper", V(6.1, 0.6, 0.5), CFrame.new(0, 1.4, 7.1), DARK)
-	part(m, "Cabin", V(5.7, 2.5, 9.6), CFrame.new(0, 4.3, 2), GLASS, Enum.Material.Glass).Transparency = 0.3
+	part(m, "Cabin", V(5.7, 2.5, 9.6), CFrame.new(0, 4.3, 2), GLASS, Enum.Material.SmoothPlastic).Transparency = 0.3
 	part(m, "Roof", V(5.9, 0.3, 9.8), CFrame.new(0, 5.65, 2.1), color)
 	for _, s in { -1, 1 } do
 		part(m, "Stripe", V(0.05, 0.4, 13.6), CFrame.new(s * 2.96, 2.5, 0), Color3.fromRGB(245, 245, 245))
@@ -130,10 +169,14 @@ end
 
 -- Pickup: cab in front, open bed behind.
 BUILDERS.Pickup = function(m, color, rng)
+	if meshes(m, "Pickup", color) then
+		windshield(m, 5.3, 3.05, -4.3, 5.25, -2.6, rng)
+		return
+	end
 	wheels(m, 2.75, { -4.6, 4.6 }, 2.5)
 	part(m, "Body", V(5.8, 1.8, 14.5), CFrame.new(0, 2.15, 0), color)
 	part(m, "Bumper", V(6, 0.6, 0.5), CFrame.new(0, 1.4, -7.35), CHROME, Enum.Material.Metal)
-	part(m, "Cabin", V(5.4, 2.2, 4.4), CFrame.new(0, 4.15, -0.6), GLASS, Enum.Material.Glass).Transparency = 0.3
+	part(m, "Cabin", V(5.4, 2.2, 4.4), CFrame.new(0, 4.15, -0.6), GLASS, Enum.Material.SmoothPlastic).Transparency = 0.3
 	part(m, "Roof", V(5.6, 0.3, 4), CFrame.new(0, 5.35, -0.4), color)
 	windshield(m, 5.3, 3.05, -4.3, 5.25, -2.6, rng)
 	part(m, "BedFloor", V(5.4, 0.2, 6), CFrame.new(0, 3.1, 4.2), DARK)
@@ -146,6 +189,10 @@ end
 
 -- Jeepney (simplified for traffic): chrome hood, flat upright windshield, long open-sided body, white roof.
 BUILDERS.Jeepney = function(m, color, rng)
+	if meshes(m, "Jeepney", color) then
+		windshield(m, 5.4, 4.95, -4.9, 7.25, -4.8, rng)
+		return
+	end
 	wheels(m, 3, { -6.4, 6.6 }, 3)
 	part(m, "Chassis", V(5.8, 0.6, 19.6), CFrame.new(0, 2.2, 0), DARK, Enum.Material.Metal)
 	part(m, "Hood", V(5.2, 2.4, 5), CFrame.new(0, 3.7, -7.4), color)
@@ -168,12 +215,13 @@ BUILDERS.Jeepney = function(m, color, rng)
 	part(m, "Taillight", V(1, 0.5, 0.1), CFrame.new(2.4, 3.2, 9.95), Color3.fromRGB(200, 30, 30), Enum.Material.Neon)
 end
 
+-- muted paint (the modern palette: no out-of-context brights)
 local PALETTE = {
-	Sedan = { Color3.fromRGB(200, 40, 45), Color3.fromRGB(235, 235, 235), Color3.fromRGB(40, 70, 140), Color3.fromRGB(60, 60, 65), Color3.fromRGB(170, 175, 180) },
-	Taxi = { Color3.fromRGB(245, 245, 245) },
-	AUV = { Color3.fromRGB(220, 220, 215), Color3.fromRGB(150, 30, 40), Color3.fromRGB(40, 90, 70) },
-	Pickup = { Color3.fromRGB(235, 235, 235), Color3.fromRGB(30, 30, 35), Color3.fromRGB(180, 120, 40) },
-	Jeepney = { Color3.fromRGB(40, 110, 200), Color3.fromRGB(220, 60, 50), Color3.fromRGB(240, 190, 40), Color3.fromRGB(60, 150, 80) },
+	Sedan = { Color3.fromRGB(146, 50, 48), Color3.fromRGB(226, 224, 216), Color3.fromRGB(46, 66, 104), Color3.fromRGB(58, 60, 64), Color3.fromRGB(160, 164, 168) },
+	Taxi = { Color3.fromRGB(230, 228, 220) },
+	AUV = { Color3.fromRGB(222, 220, 212), Color3.fromRGB(110, 40, 44), Color3.fromRGB(52, 82, 66) },
+	Pickup = { Color3.fromRGB(226, 224, 216), Color3.fromRGB(36, 38, 42), Color3.fromRGB(140, 104, 66) },
+	Jeepney = { Color3.fromRGB(84, 110, 140), Color3.fromRGB(164, 84, 66), Color3.fromRGB(188, 148, 72), Color3.fromRGB(94, 122, 96) },
 }
 
 -- Weighted mix of kinds for traffic.

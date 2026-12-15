@@ -11,7 +11,7 @@ Last updated: 2026-12-15 (day-night cycle, Hall of Fame boards, box buying moved
 
 - **Design:** [Game Design Document](Badjao%20Simulator%20-%20Game%20Design%20Document.pdf). Where this file and the GDD disagree, this file wins (see [Design rulings](#design-rulings-that-override-the-gdd)).
 - **Roblox experience:** published privately as **"Bah Jaw Simulator"** (renamed 2026-12-13 from "Bah Jao Simulator", which replaced "Badjao Simulator" after Roblox moderation rejected it). Team Create is on.
-  - placeId `112208968728421`, universeId `10784283255`
+  - **Since 2026-12-15 the game lives on the user's dev account** as a new experience, "Goodjao Simulator": placeId `75788975013318`, universeId `10788081958` (private, Team Create on). The old game (placeId `112208968728421`, universeId `10784283255`, old account) is kept as a fallback for now.
 - **Code** lives in this repo and syncs into Studio with Rojo (`rojo serve`, see [README](../README.md)).
   - `src/server` → ServerScriptService.Server, `src/client` → StarterPlayerScripts.Client, `src/shared` → ReplicatedStorage.Shared
   - Code changes only take effect after restarting the playtest.
@@ -404,6 +404,198 @@ Goal: a smaller, livelier map. **Current reference: the user's second sketch, "P
   - Both start at 0 for everyone when this ships.
 - Shoplifting keeps the content rating answer "realistic crime techniques: No". It's a prompt-based game mechanic that doesn't show how to shoplift in real life, the same as pickpocketing.
 
+### ★ Move to the dev account: checklist (checked 2026-12-15)
+OK: the dev account owns the game, Rojo is in sync (every repo script is present), the map came across (19.4k parts), StreamingEnabled is on, API access works (DataStore probe OK), Team Create is on, the description is set, and there are no packages.
+- [x] Server size set to 16 via Open Cloud.
+- [x] VIP pass and 7 dev products recreated under the new game at the same prices; IDs swapped in `Config.luau` (VIP 2121338059; products 3746159577/578/585/632/634/635/655). They use the default icon for now.
+- [x] Drum music re-uploaded from the original mp3 under the dev account: `139634022787251` (approved, same 13.607 s length), set in `DrumSongs.luau`.
+- [x] New animations under the dev account, redone from the user's reference pictures (2026-12-15):
+  - **Begging** `105895496060827` (Studio generator): cross-legged floor sit holding the sign up in both hands, a paper cup (`BegCup`) on the ground in front.
+    - The sign is built only after the pose settles, from this avatar's real hand positions: as wide as the gap between the hands (`SignMinWidth`..`SignMaxWidth`), just in front of both hands so nothing clips through the writing, welded to the right hand.
+    - "PA-LIMOS PO" in capitals; the SurfaceGui uses `SizingMode = PixelsPerStud`, otherwise the text renders tiny.
+  - **Drums** `88503264339827`: a strapped cluster of 4 tin cans at the hip (like real street can drummers), replacing the single drum.
+    - The generator can't do fast repeated hits, so this loop was built with IK in Studio: 8 hits per 2 beats (16th notes, about 10 hits a second across both hands), at 152.5 BPM.
+    - Pose data and a JSON → `.rbxmx` converter are in `tools/animations/`, uploaded via Open Cloud as an Animation.
+    - Keyframes are named `Hit_<can>_<hand>`. `src/server/RigPose.luau` reads them and works out where this avatar's palms land, so the cans go exactly there on any body size; it falls back to `Jobs.StreetDrums.Cans`.
+    - The track plays at song tempo / `AnimationBeat` and starts phase-aligned to the song's beat.
+  - Verified in Play: palms land within 0.02 studs of every can head's centre, and the hands stay behind the sign through the whole loop.
+  - Unused generated clips sit in `ServerStorage.RBX_ASSISTANT_ANIMGEN` and can be deleted.
+- User ruling (2026-12-15): **leave the old account out** (no access grants from it). The UI icons will be replaced soon, so don't re-upload them.
+- [ ] About 170 images and meshes still credited to the old account: UI icons (to be replaced), clothing templates, NPC avatar meshes and SurfaceAppearance maps. They are Open Use, so **they still load**.
+- [ ] Content questionnaire: the age rating still shows as unspecified; finish and submit it.
+- [ ] Re-check the `tools/blender/exports` upload approval (Studio MCP Permissions) before the first upload.
+
+### ★ Asset polish: real 3D meshes from Blender (started 2026-12-15)
+User decisions (2026-12-15): **Blender only** (no Meshy: not free/unlimited), **semi-realistic** look, one asset type at a time, **trees first** (species really found in Filipino cities, with variety and wind sway).
+- **Pipeline:** Blender 5.3.1 (winget). Asset scripts in `tools/blender/assets/<name>.py`, built headless with `tools/blender/build.ps1 <name>`. Helpers: `rbx.py` (1 Blender unit = 1 stud, triangle check against the 20k limit, GLB export, preview renders), `textures.py` (numpy bark and leaf-spray textures), `trees.py` (seeded tree generator with species presets). Outputs go to `tools/blender/exports/` (gitignored, approved as the upload folder in Studio MCP Permissions).
+- Uploads go to the dev account (user 12194565041), which owns the game since 2026-12-15.
+- [x] Acacia / rain tree: 3 variants (`tree_acacia_A/B/C.glb`), about 38 studs wide, 22 tall, 5–6.6k tris each. Trunk mesh + one canopy mesh per main limb (for sway). Waiting for the user's review of `tree_acacia_preview.png` / `_closeup.png`.
+- **Performance rule (user, 2026-12-15): nothing may make phones or low-end PCs lag much.** Budgets for trees:
+  - ≤ ~3.5k triangles per tree (the acacia is 5–6.6k, mostly thin bark tubes hidden by leaves: trim those).
+  - Textures shared across variants (one bark, one leaf map per species).
+  - Canopies with CanCollide/CanTouch/CanQuery off; trunk collision as a simple box or hidden cylinder.
+  - Wind sway on the client only, for trees within ~80 studs, and off at low graphics quality. Distant trees stay static (possibly SLIM).
+  - Christmas lights glow-only (Neon, no PointLights except at most one centrepiece). Bulbs merged into 2–3 meshes per tree; twinkle by alternating the groups.
+  - Measure fps on phone emulation before replacing the 141 trees.
+- [x] Known: a visible collar where the limbs leave the trunk (fixed 2026-12-15).
+- [ ] Christmas lights: Blender exports bulb positions per variant (data, not mesh); Roblox builds them, on at night (`NightLight`) and only during the Christmas event (`ActiveEvent`).
+- [x] Talisay (2026-12-15): 3 variants (`tree_talisay_A/B/C.glb`), about 32 studs wide, 23–25 tall, 3.9–5.2k tris. Straight trunk with 5–6 flat tiers (pagoda shape), leaf rosettes along the tier limbs, about 7% of rosettes with red/orange leaves. One canopy mesh per tier. The generator gained `tiers`, `card_mode = "rosette"`, `leaf_levels`, a 2-column leaf atlas (`atlas_cols`, `alt_leaf_chance`) and `textures.leaf_rosette`. Waiting for the user's review.
+- Bark colour ruling (user, 2026-12-15): Philippine city trees should read **brown to dark brown**, not grey. Previews now render with the "Standard" view transform so colours match Roblox.
+- [x] Narra (2026-12-15): 3 variants (`tree_narra_A/B/C.glb`), about 34–40 studs wide, 26–28 tall, 4.8–6.1k tris. Buttressed trunk, 3–4 rising limbs plus a central upright `leader` limb (the user asked to fill the hollow top centre), a full dome with weeping outer twigs; half the leaf sprays hang (`card_hang`, `card_hang_share`), the rest rise. Pinnate sprays of alternate, pointed oval leaflets (`leaf_spray` with `alternate`, `leaflet_taper`). Per-level `droop` added to the generator. Waiting for the user's review.
+- [x] Fire tree / caballero (2026-12-15): 3 variants (`tree_firetree_A/B/C.glb`) with different bloom (60% / 35% / 10% of leaf cards flowering, via the new per-variant `overrides` argument of `trees.build`). About 37–40 studs wide, 18–19 tall (the lowest, widest crown), 4.4–5.9k tris. Fern-like bipinnate leaves; leaf atlas tile 2 adds red-orange flower clusters (`textures.flower_clusters`). Waiting for the user's review.
+- [x] Banaba (2026-12-15): 3 variants (`tree_banaba_A/B/C.glb`), bloom 45% / 30% / 12%. About 24–34 studs wide, 27 tall, 3.6–3.8k tris (the lightest so far). Rounded crown with a central leader, smooth brown bark with tan peel patches, big opposite oval leaves, upright purple flower cones (`textures.panicles`). Waiting for the user's review.
+- Lights are parked (user, 2026-12-15): trees first.
+- [x] Coconut palm (2026-12-15): new generator `tools/blender/palms.py` (presets in `PALMS`), asset `assets/palm_coconut.py`. 3 variants (`palm_coconut_A/B/C.glb`), about 24 studs wide, 35–37 tall, **only 2.2–2.4k tris**. Leaning, curved, ringed trunk (`textures.palm_trunk`) with a swollen base, 24–28 folded-ribbon fronds (`textures.frond_atlas`: green | dead brown), 2–3 dead fronds hanging, green/brown coconuts. Fronds split into 3 sway groups (`Canopy1..3`); coconuts are a separate `Coconuts` mesh. Waiting for the user's review.
+- [x] Royal palm (2026-12-15): `palms.py` preset `royal`, asset `assets/palm_royal.py`. 3 variants (`palm_royal_A/B/C.glb`), about 22 studs wide, 35 tall, **1.6–1.7k tris**. Straight trunk with a slight mid bulge (`mid_swell`), warm tan with faint rings (`palm_trunk` `ring_strength`), glossy green crownshaft (second material on the Trunk mesh, `crownshaft` preset key), 20–23 feathery fronds, no dead fronds or nuts. For the Business District. Waiting for the user's review.
+- **Species set (7 × 3 variants = 21 models):** acacia, talisay, narra, fire tree, banaba, coconut palm, royal palm. Suggested placement: acacia/narra in the Plaza and parks, fire tree in open areas (its outer limbs dip to 6–8 studs), banaba along sidewalks and the commercial strip, talisay in the slums and the food park, coconut palms by the rivers and in the slums, royal palms on the Business District avenues.
+- [x] Rough spots fixed (2026-12-15): main limbs start deeper inside the trunk (no collar ring, all broadleaf species) and the acacia's trunk tapers to match (`trunk_taper` 0.6); the talisay's top tier sits at the trunk tip (`end` 0.97) with a thin leader top (`trunk_taper` 0.2).
+- [x] **Uploaded and on the map (2026-12-15, place version 15 on the dev account).** The game moved to the dev account directly, so the 21 models were uploaded there (no group); all approved. IDs in `tools/worldkit/TreeAssets.luau`.
+  - `tools/worldkit/TreeLibrary.luau`:
+    - `build()` loads them into `ServerStorage.TreeModels` (`acacia_A` …). It also repairs each import: leaf cards get an alpha-cutout `SurfaceAppearance` (the import showed them as solid squares); variants B/C reuse variant A's images; the palms' plain colours are set (coconuts, crownshaft; the importer left them grey). Each model gets an invisible base `Collider` cylinder, the only solid part; trunk and canopies don't collide. Pivot = trunk base. Tag `MeshTree`, `LevelOfDetail = SLIM`.
+    - `replaceMap()` swaps every part-built `Tree`/`Palm` under `workspace.Map` (141) and parks the old ones in `ServerStorage.OldMap.PartTrees` (each new tree has a `ReplacedTree` ObjectValue). `restoreMap()` undoes it.
+      - **Species by zone:** Plaza acacia/narra/fire tree; banaba in planters, garden beds, Commercial, Area A and Business; talisay in the Food Park and at the TODA terminal; narra as the Food Park centrepiece; coconut palms everywhere except royal palms in Business.
+      - **Size:** about 1.35× the old tree's height (palms 1.5×), at most 22 studs wide in planters. Each crown is tested against buildings, lamps and tents, nudged up to 8 studs and shrunk to 0.5× if needed. Result: 51 shrunk, 40 moved, 24 still touch something (mostly lamp poles, the perimeter wall or tents behind them).
+  - `src/client/TreeSway.client.luau`: canopies within 80 studs of the camera sway (30 Hz, one `BulkMoveTo`); off below graphics level 4.
+  - Playtest: 60 fps, worst frame 22 ms in the Plaza. The console showed "Asset content representation is being generated" for the new meshes; that's Roblox processing fresh uploads and is transient.
+- [ ] Phone fps check (Device Emulator / a real phone) with the new trees and stalls.
+- [x] **Food stalls (2026-12-15, place version 17):** Blender stall kit `tools/blender/assets/stall_kit.py` (new texture helpers in `tools/blender/surfaces.py`: planks, painted plywood, corrugated roofing, brushed steel, a prop colour palette). It's one model, asset `86712239363068`, about 8k tris in all; a stall uses 6–7k.
+  - **Pieces:** a wooden post-and-rafter frame, a rusty corrugated roof (two overlapping sheets), a painted plywood back wall with side panels, a plank counter with a stainless top, counter goods (trays, jars, sauces), a back shelf (pots, plates, water drum, stool stack), and a charcoal grill (ihaw) or a fishball fryer cart with an LPG tank.
+  - `tools/worldkit/StallKit.luau`:
+    - `build()` loads the kit into `ServerStorage.StallKit`. The GLB arrives turned half a turn, which it corrects; it also switches TextureID to SurfaceAppearance so tinting works.
+    - `convert(stall)` swaps a part-built 11×8 `Shops.stall` for the meshes, tinting Roof/Wall/Counter with the stall's old colours (`SurfaceAppearance.Color`). It keeps the pad, Sign, CeilingLight, VendorSpot, the grill glow and smoke, and the Counter body: invisible now, but it still holds ShopId, ShopCounter and the prompt.
+    - `convertMap()` did all 45 (Food Park 37, Plaza 8; 28 plain, 9 ihaw, 8 fishball).
+  - `Shops.stall` now converts by itself whenever `ServerStorage.StallKit` exists, so rebuilds keep the meshes.
+  - Playtest: all 28 shop counters keep their prompt, and all 45 stalls have their vendor.
+- [x] **Fiesta tents and vendor carts (2026-12-15, place version 19):** Blender kit `tools/blender/assets/fiesta_kit.py`, asset `131758052171986`. The shared mesh helpers moved to `tools/blender/meshkit.py`, and `surfaces.py` gained `canvas_stripes` and `gingham`.
+  - **Tent:** a white steel frame with sandbags on the feet; a sagging, pitched, striped canvas canopy with scalloped valances, tinted with the tent colour; a draped gingham tablecloth, tinted lighter; bilao trays of kakanin, jars and cups; a cooler and a monobloc chair behind.
+  - **Cart:** a painted body tinted with the cart colour, a spoked-wheel chassis, a push handle, and a two-colour umbrella (UmbrellaA/B tinted from the old discs). Its top matches the trade: sorbetes canisters, a corn steamer pot (Mais), taho buckets, or a cotton candy machine. The Lobo cart keeps its balloons.
+  - `tools/worldkit/FiestaKit.luau` has `build()`, `convertTent`, `convertCart` and `convertMap()`; it did 17 tents and 7 carts (5 Plaza, 2 Commercial Paseo). `TownPlaza.tent()`/`cart()` convert by themselves when `ServerStorage.FiestaKit` exists. The tent's Counter body stays, invisible, as the table collider and ShopCounter.
+  - **Fixed during the pass:** the first cart conversion deleted the invisible `VendorSpot` markers. They were recreated in place, and the converter now keeps transparent or tagged parts. Playtest: all 24 have their vendor.
+  - Still part-built: the Tindahan (slums) and other one-off stalls built by other kits.
+- [x] **Barangay compound in Blender (2026-12-15, place version 22):** Hall, Tanod Outpost, Health Station, covered walkways and every room inside them. Blender script `tools/blender/assets/barangay_kit.py` (modelled in Roblox-local coordinates through `R()`) builds two GLBs: `barangay_arch` (asset `96461246427346`) and `barangay_props` (asset `76011065001400`), about 33k triangles in total. `surfaces.py` gained `plaster` and `longspan`, and the palette gained 16 swatches.
+  - **Outside:**
+    - long-span rib roofs with fascia, box gutters, downspouts, ridge cap, soffits and gable walls with a round louvre vent; the shed roofs get a front parapet;
+    - moulded plinth, floor band, cornice and corner pilasters, tinted navy or green;
+    - aluminium sliding windows with iron diamond grilles and moulded surrounds and sills; jalousie-style CR windows;
+    - open glass double doors, with wooden panel doors inside;
+    - Tuscan columns, a moulded balcony edge and a concrete balustrade on the portico;
+    - walkway roofs with steel frames and round posts.
+  - **Inside:** office desks with monitors and papers, swivel chairs, steel gang waiting chairs (over invisible `Bench` seats), filing cabinets, lockers, a water dispenser, toilets, pedestal sinks and mirrors, tube-light fixtures (the Neon `CeilingLight` stays inside them), ceiling fans, a trophy display cabinet, reception counters (tinted), the session table with gooseneck mics, flag stands, gold portrait frames, a safe, a radio, an exam bed, a privacy curtain, a glass medicine cabinet, a scale, a wall clock and potted plants.
+  - `tools/worldkit/BarangayKit.luau`:
+    - `build()` loads both kits into `ServerStorage.BarangayKit`;
+    - `place()`; `opening()` (set as `B.openingHook`, a new hook in `BuildKit.openingDetail`, only while the three buildings are built);
+    - `dressShell()` swaps pilasters, bands, plinth and roof for the kit, keeping the roof sheets and gable wedges as invisible colliders;
+    - `finish()` gives walls plain Plaster (the `PaintedWall` variant read muddy) and floors beige tiles.
+  - `TownAreas` uses the kit whenever `ServerStorage.BarangayKit` exists, and falls back to the part props otherwise. Area A was rebuilt with `rebuildAreaA()`, then `TreeLibrary.replaceMap()` (10 trees).
+  - New client script `CeilingFans.client.luau` spins blades tagged `CeilingFanBlades` within 70 studs.
+  - **Fixed:** the upper floor of the hall was unreachable for NPC pathfinding: the 4-stud landing corridor was too tight with the stairwell rail collider. `rail()` now takes `trimStart`, and the stairwell rail collider stops 1.5 studs short at the stair top.
+  - **Playtest:**
+    - all 13 `NPCIndoorSpot`s are reachable (both upper ones included);
+    - 5/5 tanods are on their spots;
+    - the Hall of Fame boards fill;
+    - the 3 `Poso` sinks, 15 benches and the Sari-Sari counter are intact;
+    - 60 fps inside the hall; only the known 203785492 warning.
+  - Each Area A rebuild parks its new part trees in `ServerStorage.OldMap.PartTrees`; about 30 parked trees from the earlier Area A swaps no longer have a mesh tree pointing at them. They are harmless, and can be deleted with the OldMap cleanup.
+- [x] **Sari-Sari, bins, markers and banderitas in Blender (2026-12-15, place version 23):** `tools/blender/assets/sari_kit.py` imports `barangay_kit`'s helpers (its build is now under `if __name__ == "__main__"`) and exports `sari_kit.glb` (asset `121790440191871`, about 18k triangles). `BarangayKit.build()` loads it as a third kit.
+  - Sari-Sari: roof, mouldings and parapet, framed display window with a grille, door frame, scalloped awning. Inside: wall shelf and gondolas full of goods, a wooden counter with a glass candy display and jars, an iron grille with a serving hatch and snack strips, a "No credit today" sign, a drinks fridge, a chest freezer, a kit ceiling fan and light fixtures. Outside: a water-gallon rack with an LPG tank, and ribboned mystery boxes (`BK.placeScaled`).
+  - Area A trash cans are twin swinging bins (the `TrashCan` part stays as the invisible scavenging spot; `Plaza.trashCan` now also returns the lid and label). The two stone markers are monuments with gold sign frames and planters. Banderitas hang post to post under the covered walkways' gutters.
+  - The counter body stays the invisible `ShopCounter`. Playtest: the counter and all 4 bin prompts work, 5/5 store NPC spots are reachable, 59 fps inside the store.
+  - Gotcha: `Builder.finish()` welds coincident vertices, so two-sided faces need a small offset (the flags vanished at first).
+- [x] **Map and begging review fixes (2026-12-15, place version 26):**
+  - Barangay Hall 2nd floor too bright: ceiling lights were shadowless PointLights, so the ground-floor ones (0.4 studs under the slab) lit the floor above. `B.ceilingLight` now makes a downward SpotLight (Angle 150); all 102 existing CeilingLights on the map were converted in place.
+  - Trees flickering dark: canopies no longer cast shadows (all 669 updated; trunks still do). That alone didn't fix it. Measured on locked-camera video (canopy brightness per frame): swaying canopies at Transparency 0 (the opaque-cutout alpha path) jumped up to ~10 levels most frames, static ones were steady, and SLIM and the update rate made no difference. Canopy Transparency 0.02 (blended alpha path) is steady (0 jumps in 179 frames) with no fps cost measured. Set in `TreeLibrary` and on every existing canopy (place version 27).
+  - Trees seen through glass had no leaves: the Glass material hides transparent parts behind it. Every transparent pane is now transparent SmoothPlastic (1,186 parts on the map; the builders in `tools/worldkit` and `CarModels` changed too; place version 29).
+  - Begging sit: new seamless loop (asset `93999897360192`, `tools/animations/make_beg_sit.py` -> `to_rbxmx.py`). The generated clip nested arms under Spine/Chest/Clavicle bones R15 lacks (the right shoulder sat high, hands asymmetric) and its end pose didn't match its start. Now standard R15 nesting, arms solved on the rig (hands level at mid chest, mirrored), breathing and head sway as sine waves that divide the 6 s length.
+  - Deleted the 50 orphaned parked trees from the Area A rebuilds in `ServerStorage.OldMap.PartTrees` (user OK); the 141 linked ones stay for `restoreMap()`.
+- [ ] Optional: hand-fix the 24 trees that still touch something; re-run `replaceMap()` after future district rebuilds (restore first).
+
+#### Blender asset checklist (user goal, 2026-12-15: every visible asset made in Blender)
+Scope: everything players see that is still built from Roblox parts. Not in scope: invisible gameplay parts (colliders, markers, zones, prompts, seats), flat ground and road surfaces (a materials pass, not meshes), and avatars (player and NPC bodies stay Roblox avatars; NPC outfits use catalog accessories). Pattern that works: a Blender kit modelled in the builder's own local frame, tinted with `SurfaceAppearance.Color`, functional parts kept as invisible parts under the mesh, and the builder converting by itself when the kit is loaded (see `StallKit`, `FiestaKit`, `BarangayKit`). Counts are from the map on 2026-12-15 (place version 29).
+
+**Done**
+- [x] Trees: acacia, talisay, narra, fire tree, banaba, coconut palm and royal palm, 3 variants each (21 models); all 141 map trees replaced, with wind sway.
+- [x] Food stalls: all 45 (`StallKit`).
+- [x] Fiesta tents (17) and vendor carts (7): sorbetes, mais, taho, cotton candy, lobo (`FiestaKit`).
+- [x] Barangay Hall, Tanod Outpost and Health Station: shells, roofs, windows, doors, portico and every room's furniture; covered walkways (`BarangayKit`).
+- [x] Sari-Sari store (Area A): shell, awning and full interior.
+- [x] Area A extras: twin trash bins (4), stone markers (2), walkway banderitas.
+
+**1. Shared street furniture: done 2026-12-15, place version 31 (`StreetKit`, asset 86879129724133)**
+Built from `tools/blender/assets/street_kit.py` (26 meshes, about 8.1k triangles). Palette rule (user, 2026-12-15): modern and cohesive, no out-of-context bright colours. Mostly neutrals (graphite powder-coat metal, warm concrete, teak) with a few muted earth accents (sage, sand, clay, terracotta, teal, dusty blue, mustard). `StreetKit.mute` / `muteChair` / `muteCanvas` map the builders' old bright colours onto that family. Every builder converts by itself when `ServerStorage.StreetKit` is loaded; `StreetKit.convertMap()` converts a whole map.
+- [x] Street lamps (122): slim graphite pole and LED head. The `Bulb` part is now the lens (still a night light; all 122 glow at night).
+- [x] Park benches (84, plus 5 `City.bench`, scaled to 6 studs), monobloc chairs (176) and café tables (54, 33 with ecru umbrellas). Seats stay invisible parts with the `Bench` tag.
+- [x] Trash cans (41 outside Area A): teak-clad `StreetBin`, with the `TrashCan` part invisible (45/45 Dig prompts work). The Area A TwinBins (4) were restyled in sage and sand.
+- [x] Bushes (52): opaque, smooth leafy meshes (no alpha, so no flicker). Round tree planters (27) have a concrete ledge and a teak seat cap; planter boxes (4) are graphite steel with muted flowers.
+- [x] Banderitas (32 strings): pennant meshes in the muted cycle. String lights (29): socket caps on the warm bulbs. The Area A walkway bunting (11) uses the curated palette.
+- [x] Rooftop water tanks (16): ribbed body (slate, charcoal or stone) on a graphite stand. No power poles or AC units are on the map (nothing to convert).
+- [x] Bollards (6), poso (3, hand pump on a concrete pad, prompts work) and stoplights (2: pole, arm and housings; Traffic still adds the lamps).
+- [x] Zone arches (9): concrete pillars with graphite caps, and beams and boards in the muted accent.
+- Left as parts on purpose: the 0.06 wires of banderitas and string lights, the 24 string-light posts (`LightPost`), garden bed kerbs (3; ground work) and the picnic-table benches (checklist #4, Food Park). Signposts move to #2 with the shop signs (same sign-box mesh).
+
+**2. Commercial zone: the shop rows: done 2026-12-15, place version 33 (`ShopKit`, asset 128101914120587)**
+Built from `tools/blender/assets/shop_kit.py` (144 meshes, about 42.5k triangles, shared palette in `tools/blender/modern.py`, which extends the StreetKit atlas). `ShopKit.convertShop` dresses a built shop in place: it reads the footprint from `SafeZone`, the floors from `FloorSlab` and each opening from its `Glass` / `Door` part, so Shops.build itself is unchanged. `TownCommercial.build` calls `ShopKit.convertZone()` at the end when `ServerStorage.ShopKit` is loaded, and `rebuildBackLot` converts the new lot.
+- [x] Shop dress kit: parapet, graphite trim (piers, coping, floor bands) and base for all 16 shell sizes; aluminium storefronts (9 widths), upper and side windows with grilles, a glass shop door frame (the `Door` part stays, so Bukas Pinto still fades it), awnings (8 widths, solid muted canvas), counters, single shelves and two-sided gondolas, teller frames, and props per interior: waiting bench, stanchions, clothes rack, washers and folding table, PC desks, repair bench, barber stations and chairs, bakery case, paint cans, doormat, the OPEN sign box, menu frame. Plants, AC units, ceiling fans and light fixtures reuse the `BarangayKit` pieces.
+- [x] All 21 shops (12 in Row A including JellyBig, 9 in Row B). Walls are muted plaster (warm white, greige, clay, sand, sage, dusty blue, mauve, mocha); JellyBig keeps its brand red and gold. Floors are warm ceramic tile.
+- [x] Shop signs: modelled sign boxes with gooseneck lamps (13 sizes); the text stays SurfaceGui (Gotham, softened colours; JellyBig keeps its own font). Board colours mapped to deep muted tones.
+- [x] JellyBig: rooftop sign frame, the face medallion, and the Jelly mascot on a pedestal (both the roof statue and the terrace one).
+- [x] Back lot: attendant booths (2, `BoothSpot` kept), wheel stops (48), P signs on posts (2), paseo light poles (8).
+- Checked in play: ShopCounter 4/4 with prompts (only the shops with a ShopId carry the tag), GuardSpot 8, NPCIndoorSpot 116, ShopShelf 25 (the tag and `Value` attribute move to the shelf mesh), 21 doors, 7 spinning fans, 138 night lights in the zone; console clean apart from the known 203785492 warning.
+- Left as parts on purpose: walls, floors, ceilings and floor slabs (plain boxes, recoloured), window and teller glass, barber mirrors, PC screens (Neon, softened colour), sign boards (they hold the text). The goods on the shelves are now baked into the shelf meshes. The interior corner piers show as thin dark lines inside some shops: minor, revisit if it bothers anyone.
+
+**3. Plaza landmarks: done 2026-12-15, place version 36 (`PlazaKit`, assets 77381007971271 church and 135579809366943 plaza kit)**
+Built from `tools/blender/assets/plaza_church.py` (8 meshes, about 32.6k triangles) and `tools/blender/assets/plaza_kit.py` (15 meshes, about 34.1k triangles). The shared helpers and palette are in `tools/blender/plaza.py`: ashlar, clay tile and softened stained-glass textures, arch walls, lathe and profile sweeps. `PlazaKit.convertPlaza()` dresses each landmark in place, taking its frame from an anchor part the builder made. Functional parts stay as invisible parts and text boards stay visible. `TownPlaza.build` calls it at the end when `ServerStorage.PlazaKit` is loaded.
+- [x] Parish church (Simbahan): ashlar walls, twin bell towers with domes, rose window and stained glass, clay roof, facade saints. Interior: beamed ceiling, pews (Bench seats kept), retablo with crucifix, altar, candle chandeliers, side statues. The floor, carpet and ceiling parts are kept.
+- [x] Grand fountain: tiered stone basin and translucent water.
+- [x] Rene's memorial (Bantayog): granite pedestal, statue in the Pilipinas #2 jersey, flowers and candles (Neon flames). The plaque text and `PayRespect` prompt are kept.
+- [x] Event stage: aluminium truss, deck, speakers. The backdrop board and its sign are kept; the festoon bulbs are recoloured to warm tones (they were rainbow).
+- [x] 3v3 court: hoops and backboards, bleachers (Bench seats kept), floor recoloured to muted blue, sage and clay. The `Hoop` (2), `CourtSpawn` (6) and `BasketballCourt` tags are kept.
+- [x] Playground (Palaruan: swings, seesaw, slide tower) and gazebo (Kiosko: octagonal, teal roof, balustrade, benches).
+- [x] Public restroom: shell, tile wainscot, sink (`Wash up` prompt kept), and the Women/Men doors as parts recoloured dusty rose and dusty blue.
+- [x] Banderitas canopy poles: 19 bamboo poles (12 and 15 stud).
+- Checked in play: Pay Respect, Poso and Sink prompts, 117 Bench seats, 2 Hoops, 6 CourtSpawns, the EventStage tag, 47 night lights and 30 vendor spots in the plaza. The console is clean apart from the known 203785492 warning.
+
+**4. Highway zone and the footbridge: done 2026-12-15, place version 38 (`HighwayKit`, asset 81874082485574, revision 2)**
+Built from `tools/blender/assets/highway_kit.py` (20 meshes, about 10.2k triangles, `plaza.py` palette). `HighwayKit.convertHighway()` converts everything in place from builder anchor parts. `TownAreas.build` calls it at the end, and `Town.overpass` calls `convertOverpass` (when `ServerStorage.HighwayKit` is loaded). It reuses ShopKit's wheel stops, sign post and parking booth, and BarangayKit's potted plants. Text boards get a slim graphite `SignFrame_<w>x<h>`, a muted board colour and softened text. The arches, stalls, planter boxes, bollards and café sets were already done in #1.
+- [x] Footbridge over the highway (user, 2026-12-15: "make it better, path a bit wider"). The walkway is now 12 studs (was 9). The east landing moved 1 stud so its stair clears the sidewalk, and the roof posts are evenly spaced (`Town.L.Footbridge`, `Town.rebuildOverpass()`). New look: concrete deck with white fascia and graphite girders, round piers with crossheads, graphite railings with aluminium rails, an arched slate barrel roof, and solid concrete stairs with handrails. Walked up, across and down in a playtest.
+- [x] Food Park: picnic tables (6, Bench seats kept), light posts for the string lights (24), Hugasan handwash station (tiled backsplash, trough, faucets), tree-hub planter (concrete ring, teak seat boards, soil), potted plants.
+- [x] TODA terminal: dispatcher booth (white box, slate corner columns, mono-pitch roof, open doorway, the glass kept), waiting shed (graphite posts, slate roof with teak soffit, concrete pad), menu board frame and post.
+- [x] Jeepney stop shelter with a glass back panel (`JeepneyShed25_Glass`), LOADING sign post.
+- [x] Barangay yard: parking lot (ShopKit `convertLot`), vehicle bay wheel stops and sign post, generator (sage housing; the invisible part keeps its GENERATOR label).
+- Checked: gameplay tags identical to before; prompts present in play (158 seats, 26 food counters, wash-up sinks and poso, 12 trash cans); console clean apart from the known 203785492 warning.
+- Left as parts: ground pads, lane and loading-zone paint, the food park river wall (checklist #8). (The TODA tricycles and parked cars are done, in #5.)
+
+**5. Vehicles (runtime, `src/server/CarModels.luau` and `City`)** — *done, place version 40.* `tools/blender/assets/vehicle_kit.py` → asset 116651768457271 (25 meshes, 18,174 tris); `tools/worldkit/VehicleKit.luau` loads it into `ServerStorage.VehicleKit` and converts the map in place (called from the end of `TownAreas.build()` and `TownSlums.build()`).
+- [x] Traffic cars: sedan (Taxi uses it plus its TAXI sign part), AUV, pickup, jeepney. Each kind is split into `<Kind>_Body` (untextured; `Color` = paint), `_Trim`, `_Glass`, `_Head` and `_Tail` (Neon). `CarModels.Build` uses the meshes when the kit is loaded and keeps its own Root, Windshield (wipe prompt), Grime and Driver parts, so 8–11 parts per car instead of ~20, which helps the client's per-frame BulkMoveTo. The paint palette is muted (deep red, pearl, navy, graphite, silver; jeepneys in dusty blue, terracotta, mustard, sage). Falls back to the old part cars without the kit.
+- [x] Parked cars, the barangay patrol car and the ambulance: converted in place (body colour kept; decals, stripes and light bars kept and refitted to the mesh roof; Collider kept).
+- [x] TODA tricycles (22 plus the Ronda tricycle): meshes, colours muted (`VehicleKit.mute`), the TODA number panel kept, two invisible colliders.
+- [x] Bangkas (3): hull and outriggers, muted colours; the hull part stays as an invisible collider.
+- Not on the current map, so not built: bus, garbage truck, karitons, police car (the City builders are only used by the old map). Add them to the kit when a zone needs them.
+- Checked: traffic playtest (16 cars, all mesh, wipe prompts present, moving with the stoplights), console clean apart from the known 203785492 warning.
+
+**6. Slums**
+- [ ] Shacks (10) and the 16 home plots, with the Homes house tiers; build them as a modular kit (tin, plywood and tarp walls; scrap roofs).
+- [ ] Tindahan (slum store), videoke shed, basketball court, nipa kubos.
+- [ ] Garbage heaps (2) and the tambakan junk (tires, sacks, boxes); laundry lines, water drums and chickens.
+
+**7. Business district**
+- [ ] Towers: Bank Tower, Corporate Center, Grand Hotel, Skyline Tower, Sunrise Tower, The Residences (modular facade kit, low triangle budget: they are big but simple).
+- [ ] Barako Coffee, Bida Burger, the Business Gate, the Golden Street stage, luxury parking.
+
+**8. Infrastructure (meshes for the 3D parts; ground stays a materials pass)**
+- [ ] The road bridge and the river walk footbridge over the east river, tunnel portals. (The highway footbridge is done, in #4.)
+- [ ] Perimeter wall, river walls and railings, curbs.
+
+**9. Runtime gameplay props (`src/server/Services`)**
+- [ ] Paint bucket drum and strap (`Drums`).
+- [ ] Windshield wiper (`Wiping`).
+- [ ] Begging sign board and paper cup (`Begging`; the sign keeps its text SurfaceGui and RarityGlow).
+- [ ] Coin pickups (`Coins`), respect candles (`Memorials`), guard barrier (`Guards`), diner food plates (`NPCs`).
+- [ ] Inventory item looks (signs, drums and wipers by rarity), once the base meshes exist.
+
+**Also still open in this track**
+- [ ] Christmas lights on the trees (see above; parked).
+- [ ] Phone fps check (Device Emulator or a real phone) after each big batch.
+
 ### 0. Robux store follow-ups
 - [x] Products created and wired (v87). Tested with `DebugCommand:Invoke("receipt", key, purchaseId)`, which runs a fake receipt through the real `ProcessReceipt` handler (grant + save + duplicate check): 1 Tambol, 10 Karatula and the Kalye Pass were granted and saved, and a repeated purchase id was not granted twice. Live prices load in the UI (`GetProductInfoAsync`).
 - [ ] Not checked: clicking Buy in Roblox's own purchase dialog (Studio screen captures don't show it). Do one real test purchase in Studio (free there) or with a tester after publishing.
@@ -552,8 +744,9 @@ If a change makes any of these untrue, the questionnaire must be retaken (Publis
 - Violence, blood, gore, fear, sexuality, language, controlled substances: **No** (police only stop you; fainting is hunger; no alcohol/tobacco anywhere).
 - **Gambling themes: No.** Keep it that way: no lotto, casino, betting or card-game props (the Commercial Lotto outlet was replaced by "Litrato" for this).
 - **Crude humor: Yes, mildest level** (spitting).
-- **Digital purchases: Yes; paid random items: Yes** (Robux boxes).
-- Misc: chat/block/report/moderation Yes; friends-only interactions No (no private servers); realistic crime techniques No.
+- **Digital purchases: Yes; paid random items: Yes** (Robux boxes). Cash-convertible rewards No, NFTs No.
+- **Player trading with real money or bought currency: No** (the Trade button is a "Coming soon" placeholder; coins can't be bought). **Retake this question if trading ships or coin packs are added.**
+- Misc: chat/block/report/moderation Yes; friends-only interactions No (no private servers; **retake if private servers are turned on**); realistic crime techniques No (**retake if a feature ever shows a real-world crime method**); location sharing, Nazi symbols, Korean national identity, terrorism: No.
 - Roblox questions (social hangout, free-form creation, sensitive issues, cross-experience, AI interaction, media sharing, autoplay feed): all **No**.
 
 ## Known issues and gotchas

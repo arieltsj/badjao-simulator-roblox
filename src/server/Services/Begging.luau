@@ -64,64 +64,112 @@ local function equippedSign(player: Player): (string?, Items.ItemTemplate?)
 	return itemId, template
 end
 
+local function propPart(name: string, size: Vector3, color: Color3, material: Enum.Material): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.Color = color
+	p.Material = material
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.Massless = true
+	return p
+end
+
+-- How far a box part reaches along a direction from its centre.
+local function reach(part: BasePart, direction: Vector3): number
+	local cf, half = part.CFrame, part.Size / 2
+	return math.abs(cf.RightVector:Dot(direction)) * half.X
+		+ math.abs(cf.UpVector:Dot(direction)) * half.Y
+		+ math.abs(cf.LookVector:Dot(direction)) * half.Z
+end
+
+-- The sign, held up in both hands. Built after the sit pose has settled, from where this avatar's hands
+-- really are: the board sits just in front of both hands (nothing pokes through the writing), about
+-- as wide as the gap between them so each hand grips a side edge, and is welded to the right hand.
 local function attachSign(player: Player, template: Items.ItemTemplate): BasePart?
 	local character = player.Character
-	local torso = character and character:FindFirstChild("UpperTorso")
-	if not torso or not torso:IsA("BasePart") then
+	local root = rootOf(player)
+	local left = character and character:FindFirstChild("LeftHand")
+	local right = character and character:FindFirstChild("RightHand")
+	if not (character and root and left and right and left:IsA("BasePart") and right:IsA("BasePart")) then
 		return nil
 	end
+	local facing = CFrame.lookAt(Vector3.zero, root.CFrame.LookVector) * CFrame.Angles(math.rad(cfg.SignTilt), 0, 0)
+	local normal = facing.LookVector -- the board's front face (-Z) points this way
+	local mid = (left.Position + right.Position) / 2
+	local front = math.max(
+		(left.Position - mid):Dot(normal) + reach(left, normal),
+		(right.Position - mid):Dot(normal) + reach(right, normal)
+	)
+	local center = mid + normal * (front + 0.04)
+	local spacing = math.abs((right.Position - left.Position):Dot(root.CFrame.RightVector))
+	local width = math.clamp(spacing, cfg.SignMinWidth, cfg.SignMaxWidth) -- hand centres on the side edges
+	local height = width * 0.62
 	local rarity = Items.Rarities[template.Rarity]
-	local sign = Instance.new("Part")
-	sign.Name = "BeggingSign"
-	sign.Size = Vector3.new(2.4, 1.6, 0.1)
-	sign.Color = if template.Rarity == "Common" then Color3.fromRGB(190, 150, 100) else rarity.Color
-	sign.Material = Enum.Material.Cardboard
-	sign.CanCollide = false
-	sign.CanQuery = false
-	sign.Massless = true
-	sign.CFrame = torso.CFrame * CFrame.new(0, -0.6, -1.1) * CFrame.Angles(math.rad(-15), 0, 0)
+	local sign = propPart(
+		"BeggingSign",
+		Vector3.new(width, height, 0.06),
+		if template.Rarity == "Common" then Color3.fromRGB(190, 150, 100) else rarity.Color,
+		Enum.Material.Cardboard
+	)
+	-- Facing out from the beggar, top tipped back so people standing nearby can read it.
+	sign.CFrame = CFrame.new(center) * facing.Rotation
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = Enum.NormalId.Front
-	gui.PixelsPerStud = 40
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 150
+	gui.LightInfluence = 0.5
 	local label = Instance.new("TextLabel")
-	label.Size = UDim2.fromScale(1, 1)
+	label.Size = UDim2.fromScale(0.9, 0.84)
+	label.Position = UDim2.fromScale(0.05, 0.08)
 	label.BackgroundTransparency = 1
-	label.Text = "Pa-limos po"
+	label.Text = "PA-LIMOS PO"
 	label.TextScaled = true
+	label.TextWrapped = true
 	label.Font = Enum.Font.PermanentMarker
-	label.TextColor3 = Color3.fromRGB(30, 30, 30)
+	label.TextColor3 = Color3.fromRGB(25, 25, 25)
 	label.Parent = gui
 	gui.Parent = sign
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = torso
-	weld.Part1 = sign
-	weld.Parent = sign
-	-- A frame behind the board: it turns Neon at Epic and above (RarityGlow).
-	local frame = Instance.new("Part")
-	frame.Name = "Frame"
-	frame.Size = Vector3.new(2.6, 1.8, 0.08)
-	frame.Color = Color3.fromRGB(120, 90, 60)
-	frame.Material = Enum.Material.Wood
-	frame.CanCollide = false
-	frame.CanQuery = false
-	frame.Massless = true
-	frame.CFrame = sign.CFrame * CFrame.new(0, 0, 0.08)
-	local frameWeld = Instance.new("WeldConstraint")
-	frameWeld.Part0 = frame
-	frameWeld.Part1 = sign
-	frameWeld.Parent = frame
+	-- A thin frame behind the board: it turns Neon at Epic and above (RarityGlow).
+	local frame = propPart("Frame", Vector3.new(width + 0.08, height + 0.08, 0.04), Color3.fromRGB(120, 90, 60), Enum.Material.Wood)
+	frame.CFrame = sign.CFrame * CFrame.new(0, 0, 0.05)
 	frame.Parent = sign
+	for _, p in { sign, frame } do
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = right
+		weld.Part1 = p
+		weld.Parent = p
+	end
 	RarityGlow.Apply(sign, template.Rarity, frame)
 	sign.Parent = character
 	return sign
 end
 
+-- A paper cup on the ground in front of the beggar, for the coins.
+local function placeCup(seat: Seat, ground: Vector3, root: BasePart)
+	local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+	local forward = if look.Magnitude > 0.1 then look.Unit else Vector3.new(0, 0, -1)
+	local at = ground + forward * cfg.CupDistance
+	local cup = propPart("BegCup", Vector3.new(0.5, 0.42, 0.42), Color3.fromRGB(245, 245, 240), Enum.Material.SmoothPlastic)
+	cup.Shape = Enum.PartType.Cylinder -- axis X, stood upright below
+	cup.Anchored = true
+	cup.CFrame = CFrame.new(at + Vector3.new(0, 0.25, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	local band = propPart("Band", Vector3.new(0.16, 0.44, 0.44), Color3.fromRGB(200, 50, 45), Enum.Material.SmoothPlastic)
+	band.Shape = Enum.PartType.Cylinder
+	band.Anchored = true
+	band.CFrame = cup.CFrame * CFrame.new(0.05, 0, 0)
+	band.Parent = cup
+	cup.Parent = seat -- destroyed with the seat
+end
+
 local sitAnimation = Instance.new("Animation")
 sitAnimation.AnimationId = cfg.SitAnimationId
 
--- Plays the floor-sit pose and lifts the seat so the hips rest on the ground instead of sinking into it
--- (the pose lowers the hips about 2 studs below the root; how far depends on the avatar's scale).
-local function playSitPose(character: Model, humanoid: Humanoid, seat: Seat, ground: Vector3): AnimationTrack?
+-- Plays the cross-legged floor sit, lifts the seat so the hips rest on the ground instead of sinking
+-- into it (how far depends on the avatar's scale), then calls onSettled once the pose is in place.
+local function playSitPose(character: Model, humanoid: Humanoid, seat: Seat, ground: Vector3, onSettled: () -> ()): AnimationTrack?
 	local animator = humanoid:FindFirstChildOfClass("Animator")
 	if not animator then
 		return nil
@@ -129,8 +177,13 @@ local function playSitPose(character: Model, humanoid: Humanoid, seat: Seat, gro
 	local track = animator:LoadAnimation(sitAnimation)
 	track.Priority = Enum.AnimationPriority.Action
 	track.Looped = true
-	track:Play(0.2)
-	task.delay(0.4, function()
+	track:Play(0.25)
+	task.spawn(function()
+		local waited = 0
+		while track.Length == 0 and waited < 5 do
+			waited += task.wait(0.05)
+		end
+		task.wait(0.5) -- let the pose settle before measuring it
 		if not seat.Parent or not track.IsPlaying then
 			return
 		end
@@ -142,8 +195,9 @@ local function playSitPose(character: Model, humanoid: Humanoid, seat: Seat, gro
 			end
 		end
 		if lowest < math.huge then
-			seat.CFrame += Vector3.new(0, ground.Y + cfg.SitHipClearance - lowest, 0)
+			seat.CFrame += Vector3.new(0, ground.Y + cfg.SitHipClearance - lowest, 0) -- the character moves with it
 		end
+		onSettled()
 	end)
 	return track
 end
@@ -233,13 +287,19 @@ local function startBegging(player: Player)
 			return
 		end
 		allowedSit[player] = nil
-		local _, currentSign = equippedSign(player)
-		beggars[player] = {
-			Seat = seat,
-			Sign = currentSign and attachSign(player, currentSign),
-			Position = ground,
-			Track = playSitPose(occupant.Parent :: Model, occupant, seat, ground),
-		}
+		local beggar: Beggar = { Seat = seat, Sign = nil, Position = ground, Track = nil }
+		beggars[player] = beggar
+		beggar.Track = playSitPose(occupant.Parent :: Model, occupant, seat, ground, function()
+			if beggars[player] ~= beggar then
+				return
+			end
+			local _, currentSign = equippedSign(player)
+			beggar.Sign = currentSign and attachSign(player, currentSign)
+			local root = rootOf(player)
+			if root then
+				placeCup(seat, ground, root)
+			end
+		end)
 		player:SetAttribute("Begging", true)
 		Goals.Mark(player, "Begged")
 		notify(player, "Begging... press Jump to stand up.")

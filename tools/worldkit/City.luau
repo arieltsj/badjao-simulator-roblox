@@ -8,6 +8,14 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local B = require(script.Parent.BuildKit)
 local Shops = require(script.Parent.Shops)
+
+-- The Blender street kit (StreetKit.luau), when it's loaded into ServerStorage.
+local function streetKit()
+	if game:GetService("ServerStorage"):FindFirstChild("StreetKit") then
+		return require(script.Parent.StreetKit)
+	end
+	return nil
+end
 local K, C = B.K, B.C
 local box = B.box
 
@@ -246,7 +254,7 @@ function City.church(parent, cf, rng)
 	B.sign(m, cf * CFrame.new(0, 11.8, -B.T / 2 - 0.35), 14, 2, "SAN ISIDRO PARISH", Color3.fromRGB(120, 80, 50), C.White, { sub = "Simbahan", light = true })
 	-- rose window
 	local rose = K.part(m, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.3, 4, 4), CFrame = cf * CFrame.new(0, 16, -B.T / 2 - 0.2) * CFrame.Angles(0, math.rad(90), 0), Color = Color3.fromRGB(120, 180, 230), CanCollide = false })
-	rose.Material = Enum.Material.Glass
+	rose.Material = Enum.Material.SmoothPlastic
 	-- bell tower on the left of the facade
 	local tw = cf * CFrame.new(-Wd / 2 - 4.5, 0, 4.5)
 	box(m, tw * CFrame.new(0, 14, 0), Vector3.new(9, 28, 9), C.Cream)
@@ -292,9 +300,9 @@ function City.tower(parent, name, cf, spec)
 		local fc, len, depth = f[1], f[2], f[3]
 		local out = -depth / 2 - 0.15
 		-- lobby glass and the floor bands
-		box(m, fc * CFrame.new(0, 4.6, out), Vector3.new(len - 4, 8.4, 0.3), glass:Lerp(Color3.new(1, 1, 1), 0.25), Enum.Material.Glass, glassProps)
+		box(m, fc * CFrame.new(0, 4.6, out), Vector3.new(len - 4, 8.4, 0.3), glass:Lerp(Color3.new(1, 1, 1), 0.25), Enum.Material.SmoothPlastic, glassProps)
 		for i = 0, floors - 1 do
-			box(m, fc * CFrame.new(0, lobbyH + i * fh + fh * 0.55, out), Vector3.new(len - 2, fh * 0.62, 0.3), glass, Enum.Material.Glass, glassProps)
+			box(m, fc * CFrame.new(0, lobbyH + i * fh + fh * 0.55, out), Vector3.new(len - 2, fh * 0.62, 0.3), glass, Enum.Material.SmoothPlastic, glassProps)
 		end
 		-- vertical fins
 		local n = math.max(1, math.floor(len / 11))
@@ -307,7 +315,7 @@ function City.tower(parent, name, cf, spec)
 	end
 	-- entrance: dark glass doors, canopy on posts, name sign on the canopy
 	local zf = -D / 2
-	box(m, cf * CFrame.new(0, 4, zf - 0.35), Vector3.new(8, 8, 0.3), Color3.fromRGB(40, 50, 60), Enum.Material.Glass, { Transparency = 0.2, CanCollide = false })
+	box(m, cf * CFrame.new(0, 4, zf - 0.35), Vector3.new(8, 8, 0.3), Color3.fromRGB(40, 50, 60), Enum.Material.SmoothPlastic, { Transparency = 0.2, CanCollide = false })
 	box(m, cf * CFrame.new(0, 9.4, zf - 4), Vector3.new(18, 0.8, 8), spec.trim or Color3.fromRGB(60, 60, 70))
 	for _, x in { -8, 8 } do
 		box(m, cf * CFrame.new(x, 4.5, zf - 7.4), Vector3.new(0.7, 9, 0.7), Color3.fromRGB(200, 200, 205), Enum.Material.Metal)
@@ -332,10 +340,10 @@ end
 function City.fountain(parent, pos: Vector3, d)
 	d = d or 16
 	K.disc(parent, pos + Vector3.new(0, 0.9, 0), d, 1.8, { Color = Color3.fromRGB(200, 195, 185), Material = Enum.Material.Concrete })
-	K.disc(parent, pos + Vector3.new(0, 1.7, 0), d - 1.6, 0.3, { Color = Color3.fromRGB(80, 160, 210), Material = Enum.Material.Glass, Transparency = 0.2, CanCollide = false })
+	K.disc(parent, pos + Vector3.new(0, 1.7, 0), d - 1.6, 0.3, { Color = Color3.fromRGB(80, 160, 210), Material = Enum.Material.SmoothPlastic, Transparency = 0.2, CanCollide = false })
 	K.cyl(parent, pos, pos + Vector3.new(0, 5, 0), 1.6, { Color = Color3.fromRGB(200, 195, 185), Material = Enum.Material.Concrete })
 	K.disc(parent, pos + Vector3.new(0, 5, 0), 5, 0.6, { Color = Color3.fromRGB(200, 195, 185), Material = Enum.Material.Concrete })
-	local spray = K.disc(parent, pos + Vector3.new(0, 5.6, 0), 3, 0.4, { Color = Color3.fromRGB(150, 210, 240), Material = Enum.Material.Glass, Transparency = 0.3, CanCollide = false })
+	local spray = K.disc(parent, pos + Vector3.new(0, 5.6, 0), 3, 0.4, { Color = Color3.fromRGB(150, 210, 240), Material = Enum.Material.SmoothPlastic, Transparency = 0.3, CanCollide = false })
 	local pe = Instance.new("ParticleEmitter")
 	pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 	pe.Color = ColorSequence.new(Color3.fromRGB(200, 235, 255))
@@ -356,6 +364,10 @@ function City.bench(parent, p: Vector3, facing: Vector3)
 	bench:SetAttribute("FaceFront", true)
 	bench:AddTag("Bench")
 	box(parent, seatCF * CFrame.new(0, -0.9, 0), Vector3.new(5, 1.4, 1), C.DarkWood, Enum.Material.Wood)
+	local sk = streetKit()
+	if sk then
+		sk.convertBench(bench)
+	end
 	return bench
 end
 
@@ -1247,6 +1259,10 @@ function City.arch(parent, cf, w, title, sub, color)
 	B.sign(m, cf * CFrame.new(0, 16.6, 0.95) * CFrame.Angles(0, math.pi, 0), w + 2, 3.6, title, color, C.Butter, { sub = sub })
 	box(m, cf * CFrame.new(0, 19, 0), Vector3.new(w + 7, 0.4, 2.6), C.RoofRed, Enum.Material.Metal, { MaterialVariant = "CorrugatedRoof" })
 	m.Parent = parent
+	local sk = streetKit()
+	if sk then
+		sk.convertArch(m)
+	end
 	return m
 end
 
@@ -1265,7 +1281,7 @@ function City.truck(parent, cf, color, rng)
 	local dark = Color3.fromRGB(45, 45, 50)
 	box(m, cf * CFrame.new(0, 1.9, 0), Vector3.new(6.4, 0.8, 21), dark, Enum.Material.Metal)
 	box(m, cf * CFrame.new(0, 4.6, -7.4), Vector3.new(6.8, 5, 5.4), color)
-	box(m, cf * CFrame.new(0, 5.4, -10.12), Vector3.new(6, 2.2, 0.1), C.Glass, Enum.Material.Glass, { Transparency = 0.25 })
+	box(m, cf * CFrame.new(0, 5.4, -10.12), Vector3.new(6, 2.2, 0.1), C.Glass, Enum.Material.SmoothPlastic, { Transparency = 0.25 })
 	box(m, cf * CFrame.new(0, 2.6, -10.25), Vector3.new(6.8, 1.2, 0.4), Color3.fromRGB(200, 200, 205), Enum.Material.Metal)
 	for _, s in { -1, 1 } do
 		box(m, cf * CFrame.new(s * 2.6, 3, -10.3), Vector3.new(1, 0.6, 0.1), Color3.fromRGB(255, 250, 220), Enum.Material.Neon, { CanCollide = false })
@@ -1578,7 +1594,7 @@ function City.parishChurch(parent, cf, rng, title: string?, sub: string?)
 		-- holy water fonts inside the door
 		cylY(m, (cf * CFrame.new(s * 6, 1.6, 3)).Position, 0.8, 2.4, STONE_TRIM, Enum.Material.Marble)
 		cylY(m, (cf * CFrame.new(s * 6, 2.9, 3)).Position, 2, 0.5, STONE_TRIM, Enum.Material.Marble)
-		cylY(m, (cf * CFrame.new(s * 6, 3.1, 3)).Position, 1.5, 0.1, Color3.fromRGB(150, 200, 230), Enum.Material.Glass, { Transparency = 0.3, CanCollide = false })
+		cylY(m, (cf * CFrame.new(s * 6, 3.1, 3)).Position, 1.5, 0.1, Color3.fromRGB(150, 200, 230), Enum.Material.SmoothPlastic, { Transparency = 0.3, CanCollide = false })
 	end
 	-- cornices
 	stone(m, cf * CFrame.new(0, H + 0.4, -t / 2 - 0.2), V(outer * 2 + 1, 1, t + 1), STONE_TRIM)
@@ -1614,7 +1630,7 @@ function City.parishChurch(parent, cf, rng, title: string?, sub: string?)
 			archTop(m, frame, o.x, o.w, o.y + o.h, t, STONE)
 			for k = 0, 2 do
 				local col = GLASS_COLORS[(i + k) % #GLASS_COLORS + 1]
-				box(m, frame * CFrame.new(o.x - o.w / 3 + k * o.w / 3, o.y + o.h / 2, 0), V(o.w / 3, o.h, 0.15), col, Enum.Material.Glass, { Transparency = 0.15, CanCollide = false, Name = "StainedGlass" })
+				box(m, frame * CFrame.new(o.x - o.w / 3 + k * o.w / 3, o.y + o.h / 2, 0), V(o.w / 3, o.h, 0.15), col, Enum.Material.SmoothPlastic, { Transparency = 0.15, CanCollide = false, Name = "StainedGlass" })
 			end
 			box(m, frame * CFrame.new(o.x, o.y + o.h * 0.55, 0), V(o.w, 0.18, 0.25), Color3.fromRGB(40, 35, 30), nil, { CanCollide = false })
 			box(m, frame * CFrame.new(o.x, o.y - 0.25, outZ * (t / 2 + 0.3)), V(o.w + 1, 0.5, 0.8), STONE_TRIM, Enum.Material.Sandstone, { CanCollide = false })
@@ -1773,6 +1789,10 @@ function City.parkBench(parent, p: Vector3, facing: Vector3)
 		box(parent, cf * CFrame.new(x, 1, 0.1), V(0.3, 2, 1.8), iron, Enum.Material.Metal)
 		box(parent, cf * CFrame.new(x, 2.35, -0.1), V(0.35, 0.25, 1.5), iron, Enum.Material.Metal)
 	end
+	local sk = streetKit()
+	if sk then
+		sk.convertBench(seat)
+	end
 	return seat
 end
 
@@ -1782,7 +1802,7 @@ function City.grandFountain(parent, c: Vector3)
 	m.Name = "GrandFountain"
 	local white = Color3.fromRGB(228, 222, 210)
 	local function water(pos, d, h)
-		return cylY(m, pos, d, h, Color3.fromRGB(80, 165, 215), Enum.Material.Glass, { Transparency = 0.25, CanCollide = false })
+		return cylY(m, pos, d, h, Color3.fromRGB(80, 165, 215), Enum.Material.SmoothPlastic, { Transparency = 0.25, CanCollide = false })
 	end
 	cylY(m, c + V(0, 0.9, 0), 28, 1.8, white, Enum.Material.Marble, { Name = "Basin" })
 	cylY(m, c + V(0, 1.85, 0), 28.4, 0.1, Color3.fromRGB(200, 190, 175), Enum.Material.Marble)
@@ -2392,7 +2412,7 @@ function City.jeepney(parent, cf: CFrame, colors, route: string, name: string)
 		box(m, at(s * 3.8, 5.8, -4.6), V(0.15, 0.8, 0.6), CHROME, Enum.Material.Metal, { CanCollide = false })
 	end
 	-- cab and passenger body
-	box(m, at(0, 6.1, -4.85), V(5.6, 2.4, 0.12), C.Glass, Enum.Material.Glass, { Transparency = 0.35, CanCollide = false })
+	box(m, at(0, 6.1, -4.85), V(5.6, 2.4, 0.12), C.Glass, Enum.Material.SmoothPlastic, { Transparency = 0.35, CanCollide = false })
 	box(m, at(0, 2.6, 2.4), V(6, 0.3, 14.8), Color3.fromRGB(110, 110, 115), Enum.Material.DiamondPlate, { Name = "Floor" })
 	for _, s in { -1, 1 } do
 		local face = if s > 0 then Enum.NormalId.Right else Enum.NormalId.Left
@@ -2463,7 +2483,7 @@ function City.tricycle(parent, cf: CFrame, color: Color3, number: number)
 	end
 	box(m, at(1.2, 5.55, 0), V(3.4, 0.25, 4.8), color, Enum.Material.Metal, { Name = "Roof" })
 	box(m, at(1.2, 5.75, -2.3), V(3.2, 0.6, 0.15), Color3.new(1, 1, 1), nil, { CanCollide = false })
-	box(m, at(1.2, 4.6, -2.05), V(2.4, 1.6, 0.1), C.Glass, Enum.Material.Glass, { Transparency = 0.4, CanCollide = false })
+	box(m, at(1.2, 4.6, -2.05), V(2.4, 1.6, 0.1), C.Glass, Enum.Material.SmoothPlastic, { Transparency = 0.4, CanCollide = false })
 	m.Parent = parent
 	return m
 end
@@ -2483,15 +2503,15 @@ function City.bus(parent, cf: CFrame, color: Color3, destination: string)
 	box(m, at(0, 5.3, 0), V(8, 7.4, 34), Color3.fromRGB(245, 245, 245), nil, { Name = "Body" })
 	box(m, at(0, 2.3, 0), V(8.06, 1.2, 34.06), color, nil, { CanCollide = false })
 	box(m, at(0, 3.3, 0), V(8.06, 0.4, 34.06), color:Lerp(Color3.new(1, 1, 1), 0.4), nil, { CanCollide = false })
-	box(m, at(0, 6.4, 1), V(8.08, 2.6, 30), Color3.fromRGB(40, 55, 70), Enum.Material.Glass, { Transparency = 0.1, CanCollide = false, Name = "Windows" })
-	box(m, at(0, 6.2, -17.03), V(7.4, 3.8, 0.1), Color3.fromRGB(60, 80, 95), Enum.Material.Glass, { Transparency = 0.15, CanCollide = false })
+	box(m, at(0, 6.4, 1), V(8.08, 2.6, 30), Color3.fromRGB(40, 55, 70), Enum.Material.SmoothPlastic, { Transparency = 0.1, CanCollide = false, Name = "Windows" })
+	box(m, at(0, 6.2, -17.03), V(7.4, 3.8, 0.1), Color3.fromRGB(60, 80, 95), Enum.Material.SmoothPlastic, { Transparency = 0.15, CanCollide = false })
 	textPanel(m, at(0, 8.5, -17.05), V(6.4, 0.9, 0.1), Color3.fromRGB(20, 20, 20), { Enum.NormalId.Front }, destination, Color3.fromRGB(255, 170, 40), Enum.Font.Arcade)
 	for _, s in { -1, 1 } do
 		local face = if s > 0 then Enum.NormalId.Right else Enum.NormalId.Left
 		textPanel(m, at(s * 4.05, 4.1, 2), V(0.1, 1.1, 18), Color3.fromRGB(245, 245, 245), { face }, "MALIGAYA BUS LINES", color)
 		K.part(m, { Shape = Enum.PartType.Cylinder, Size = V(0.2, 1, 1), CFrame = at(s * 3, 2.6, -17.05) * CFrame.Angles(0, math.rad(90), 0), Color = Color3.fromRGB(255, 250, 215), Material = Enum.Material.Neon, CanCollide = false })
 	end
-	box(m, at(4.06, 4.2, -13.5), V(0.1, 6, 2.6), Color3.fromRGB(60, 80, 95), Enum.Material.Glass, { Transparency = 0.2, CanCollide = false, Name = "Door" })
+	box(m, at(4.06, 4.2, -13.5), V(0.1, 6, 2.6), Color3.fromRGB(60, 80, 95), Enum.Material.SmoothPlastic, { Transparency = 0.2, CanCollide = false, Name = "Door" })
 	box(m, at(0, 9.3, 4), V(5, 0.7, 7), Color3.fromRGB(220, 220, 225), Enum.Material.Metal, { Name = "AirCon" })
 	box(m, at(0, 2.4, -17.2), V(8.2, 0.9, 0.5), Color3.fromRGB(60, 60, 65), Enum.Material.Metal)
 	m.Parent = parent
@@ -2628,7 +2648,7 @@ function City.terminal()
 	box(bld, booth * CFrame.new(0, 2, 2.2), V(5, 4, 0.4), C.Butter)
 	box(bld, booth * CFrame.new(0, 2, -2.2), V(5, 4, 0.4), C.Butter)
 	box(bld, booth * CFrame.new(2.3, 1, 0), V(0.4, 2, 4), C.Butter)
-	box(bld, booth * CFrame.new(2.3, 3.2, 0), V(0.3, 1.6, 4), C.Glass, Enum.Material.Glass, { Transparency = 0.5, CanCollide = false })
+	box(bld, booth * CFrame.new(2.3, 3.2, 0), V(0.3, 1.6, 4), C.Glass, Enum.Material.SmoothPlastic, { Transparency = 0.5, CanCollide = false })
 	box(bld, booth * CFrame.new(0, 4.2, 0), V(6, 0.4, 5.6), C.RoofRed, Enum.Material.Metal)
 	B.sign(bld, booth * CFrame.new(2.6, 5.2, 0) * CFrame.Angles(0, math.rad(-90), 0), 4.6, 1.2, "DISPATCHER", Color3.fromRGB(30, 110, 80), C.White, { stroke = false })
 
@@ -3380,7 +3400,7 @@ function City.tambakan()
 	end
 	for _ = 1, 10 do
 		local p = V(rng:NextNumber(-530, -250), 0.12, rng:NextNumber(235, 565))
-		cylY(ground, p, rng:NextNumber(4, 9), 0.06, Color3.fromRGB(90, 85, 70), Enum.Material.Glass, { Transparency = 0.2, CanCollide = false, Name = "Puddle" })
+		cylY(ground, p, rng:NextNumber(4, 9), 0.06, Color3.fromRGB(90, 85, 70), Enum.Material.SmoothPlastic, { Transparency = 0.2, CanCollide = false, Name = "Puddle" })
 	end
 	-- gate and tin fence (north and west); the east and south stay open
 	City.arch(bld, CFrame.lookAt(V(-232, 0, 400), V(-220, 0, 400)), 20, "TAMBAKAN", "Tapunan ng Basura ng Bayan", Color3.fromRGB(90, 110, 60))
@@ -3401,7 +3421,7 @@ function City.tambakan()
 		end
 		box(m, cf * CFrame.new(0, 2, 0), V(6.2, 0.8, 21), Color3.fromRGB(45, 45, 50), Enum.Material.Metal)
 		box(m, cf * CFrame.new(0, 4.6, -7.6), V(6.8, 5, 5), color)
-		box(m, cf * CFrame.new(0, 5.4, -10.12), V(6, 2.2, 0.1), C.Glass, Enum.Material.Glass, { Transparency = 0.25 })
+		box(m, cf * CFrame.new(0, 5.4, -10.12), V(6, 2.2, 0.1), C.Glass, Enum.Material.SmoothPlastic, { Transparency = 0.25 })
 		local bin = box(m, cf * CFrame.new(0, 5.4, 3.2), V(7, 6.6, 14), color:Lerp(Color3.new(1, 1, 1), 0.15), Enum.Material.Metal, { Name = "Bin" })
 		K.label(bin, Enum.NormalId.Right, "BASURA? DITO!", Color3.new(1, 1, 1))
 		K.label(bin, Enum.NormalId.Left, "BASURA? DITO!", Color3.new(1, 1, 1))
@@ -3426,7 +3446,7 @@ function City.tambakan()
 	box(bld, js * CFrame.new(5, 2.5, -2), V(2.6, 0.2, 2.6), CHROME, Enum.Material.Metal)
 	for i = 0, 11 do
 		local bp = js * CFrame.new(-6 + (i % 6) * 0.6, 0.1, -3 + math.floor(i / 6) * 0.6)
-		K.cyl(bld, bp.Position, (bp * CFrame.new(0, 1.3, 0)).Position, 0.45, { Color = pick(rng, { Color3.fromRGB(60, 140, 70), Color3.fromRGB(140, 90, 40), Color3.fromRGB(200, 230, 240) }), Material = Enum.Material.Glass, Transparency = 0.2, CanCollide = false })
+		K.cyl(bld, bp.Position, (bp * CFrame.new(0, 1.3, 0)).Position, 0.45, { Color = pick(rng, { Color3.fromRGB(60, 140, 70), Color3.fromRGB(140, 90, 40), Color3.fromRGB(200, 230, 240) }), Material = Enum.Material.SmoothPlastic, Transparency = 0.2, CanCollide = false })
 	end
 	-- scavengers' shacks, karitons, chickens, a few palms, lamps on the road
 	for _, p in { V(-525, 0.1, 250), V(-525, 0.1, 375), V(-400, 0.1, 250), V(-260, 0.1, 470) } do

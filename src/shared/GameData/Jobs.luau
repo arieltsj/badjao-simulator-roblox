@@ -17,9 +17,12 @@ Jobs.Begging = {
 	CoinsMin = 2,
 	CoinsMax = 6,
 	XPPerDrop = 25, -- Step 7 gate: Lv 3 (382 XP) in about 16 drops, ~5 min of begging
-	-- Cross-legged floor sit, holding the sign at the chest (looping, Action priority; made with the
-	-- Studio animation generator, owned by the game's creator). Replaces the default chair-sit pose.
-	SitAnimationId = "rbxassetid://123319034277116",
+	-- Cross-legged floor sit holding the sign up in both hands (Studio animation generator, dev account).
+	SitAnimationId = "rbxassetid://93999897360192", -- tools/animations/make_beg_sit.py (seamless loop, level shoulders)
+	SignMinWidth = 1.05, -- studs: narrowest board that keeps "Pa-limos po" readable
+	SignMaxWidth = 1.6,
+	SignTilt = 12, -- degrees the top of the sign leans back, toward people standing nearby
+	CupDistance = 1.9, -- studs in front of the beggar for the paper cup
 	SitHipClearance = 0.25, -- studs: the seat is raised until the lowest hip/leg/foot centre is this far above the ground
 }
 
@@ -62,7 +65,19 @@ Jobs.StreetDrums = {
 	HitWindow = 0.35, -- seconds either side of a note the server accepts (covers ping)
 	LeadIn = 1.5, -- seconds from pressing play to the music starting
 	MoveToStop = 0.4, -- seconds of walking input that stop the drums
-	AnimationId = "rbxassetid://138536366328529", -- AI-generated drumming loop; "" = no animation
+	-- Tin-can drumming loop built with IK in Studio (tools/animations): 8 hits per 2 beats, made at
+	-- 152.5 BPM and sped up or slowed down to each song's tempo. Its keyframes are named
+	-- Hit_<can>_<hand>; the server reads them to put each can head where that hand lands on this avatar.
+	AnimationId = "rbxassetid://88503264339827", -- "" = no animation
+	AnimationBeat = 60 / 152.5, -- seconds per beat the animation was made at
+	CanTilt = 35, -- degrees the can heads lean back toward the player
+	-- Reference can heads, relative to the HumanoidRootPart (used if the keyframes can't be loaded).
+	Cans = {
+		{ Name = "A", Head = Vector3.new(0.30, -0.95, -1.20), Radius = 0.40, Height = 0.95 },
+		{ Name = "B", Head = Vector3.new(-0.48, -0.90, -1.08), Radius = 0.32, Height = 0.80 },
+		{ Name = "C", Head = Vector3.new(0.95, -1.00, -0.92), Radius = 0.28, Height = 0.70 },
+		{ Name = "D", Head = Vector3.new(-0.12, -1.12, -1.42), Radius = 0.30, Height = 0.60 },
+	},
 }
 
 -- Paying respect at a hero's memorial (parts tagged PayRespect, e.g. Rene's statue in the Plaza):

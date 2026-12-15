@@ -8,18 +8,18 @@
 local Config = {}
 
 Config.GamePasses = {
-	VIP = 2121622286, -- permanent: 1.25x coins, 1.25x XP, VIP tag, daily Basura Box, 15-slot food bag, half shower cooldown
+	VIP = 2121338059, -- permanent: 1.25x coins, 1.25x XP, VIP tag, daily Basura Box, 15-slot food bag, half shower cooldown
 }
 
 -- Developer products (repeatable). Names are what Monetization.luau and the store UI use.
 Config.Products = {
-	TambolBox1 = 3744233195,
-	TambolBox10 = 3744233207,
-	KotseBox1 = 3744233215,
-	KotseBox10 = 3744233338,
-	KaratulaBox1 = 3744233346,
-	KaratulaBox10 = 3744233357,
-	KalyePass = 3744233366, -- premium track for the current season
+	TambolBox1 = 3746159577,
+	TambolBox10 = 3746159578,
+	KotseBox1 = 3746159585,
+	KotseBox10 = 3746159632,
+	KaratulaBox1 = 3746159634,
+	KaratulaBox10 = 3746159635,
+	KalyePass = 3746159655, -- premium track for the current season
 }
 
 -- Shown in the UI only until the live price loads from MarketplaceService (the dashboard price wins).

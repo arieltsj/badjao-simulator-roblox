@@ -321,6 +321,11 @@ function M.build()
 		City.bangka(deco, CFrame.lookAt(at(-582, z, -2.6), at(-582, z + 10, -2.6)), ({ C.Sky, C.Salmon, C.Mint })[i])
 	end
 
+	-- Blender bangkas (VehicleKit.luau), when the kit is loaded
+	if game:GetService("ServerStorage"):FindFirstChild("VehicleKit") then
+		require(script.Parent.VehicleKit).convertVehicles(deco)
+	end
+
 	M.buildTemplates()
 	return root
 end

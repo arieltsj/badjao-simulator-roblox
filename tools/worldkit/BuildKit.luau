@@ -33,6 +33,8 @@ B.C = {
 	TrimLight = Color3.fromRGB(235, 225, 205),
 	Wood = Color3.fromRGB(150, 100, 60),
 	DarkWood = Color3.fromRGB(105, 70, 45),
+	-- Window and door panes use transparent SmoothPlastic, never the Glass material: Glass hides
+	-- transparent parts behind it, and the mesh trees' leaves are transparent (Transparency 0.02).
 	Glass = Color3.fromRGB(170, 215, 235),
 	Grille = Color3.fromRGB(55, 55, 60),
 	RoofRed = Color3.fromRGB(200, 80, 60),
@@ -90,6 +92,10 @@ function B.openingDetail(parent, frame, o)
 	if kind == "none" then
 		return
 	end
+	-- optional replacement (e.g. BarangayKit.opening, set by TownAreas while it builds Area A)
+	if B.openingHook and B.openingHook(parent, frame, o) then
+		return
+	end
 	local trim = o.trim or B.C.Trim
 	local z = -T / 2 - 0.15
 	local cx, cy = o.x, o.y + o.h / 2
@@ -100,7 +106,7 @@ function B.openingDetail(parent, frame, o)
 	box(parent, at(cx, o.y + o.h + 0.3), Vector3.new(o.w + 1, 0.6, 0.6), trim, nil, { CanCollide = false })
 	if kind == "window" or kind == "glass" then
 		box(parent, at(cx, o.y - 0.2, z - 0.1), Vector3.new(o.w + 1.2, 0.4, 0.9), trim, nil, { CanCollide = false, Name = "Sill" })
-		box(parent, at(cx, cy, 0), Vector3.new(o.w, o.h, 0.15), B.C.Glass, Enum.Material.Glass, { Transparency = if kind == "glass" then 0.55 else 0.35, Name = "Glass" })
+		box(parent, at(cx, cy, 0), Vector3.new(o.w, o.h, 0.15), B.C.Glass, Enum.Material.SmoothPlastic, { Transparency = if kind == "glass" then 0.55 else 0.35, Name = "Glass" })
 		if kind == "glass" then
 			-- shop window mullions
 			for i = 1, math.floor(o.w / 4) do
@@ -123,7 +129,7 @@ function B.openingDetail(parent, frame, o)
 	if kind == "door" and o.closed then
 		-- closed front door with a small window and a knob
 		box(parent, frame * CFrame.new(cx, cy, 0), Vector3.new(o.w, o.h, 0.4), o.closed, Enum.Material.Wood, { Name = "DoorPanel" })
-		box(parent, frame * CFrame.new(cx, o.y + o.h * 0.72, -0.25), Vector3.new(o.w * 0.45, o.h * 0.22, 0.1), B.C.Glass, Enum.Material.Glass, { Transparency = 0.3, CanCollide = false })
+		box(parent, frame * CFrame.new(cx, o.y + o.h * 0.72, -0.25), Vector3.new(o.w * 0.45, o.h * 0.22, 0.1), B.C.Glass, Enum.Material.SmoothPlastic, { Transparency = 0.3, CanCollide = false })
 		box(parent, frame * CFrame.new(cx + o.w * 0.32, o.y + o.h * 0.45, -0.3), Vector3.new(0.3, 0.3, 0.3), Color3.fromRGB(220, 190, 90), Enum.Material.Metal, { CanCollide = false })
 	elseif kind == "door" and o.panel then
 		-- door left open, swung inward against the wall
@@ -374,6 +380,9 @@ function B.waterTank(parent, pos, color)
 	K.cyl(m, pos + Vector3.new(0, 2, 0), pos + Vector3.new(0, 6, 0), 3.6, { Color = color or Color3.fromRGB(60, 90, 160), Material = Enum.Material.Plastic, Name = "Tank" })
 	K.disc(m, pos + Vector3.new(0, 6.15, 0), 2.6, 0.3, { Color = (color or Color3.fromRGB(60, 90, 160)):Lerp(Color3.new(1, 1, 1), 0.2), Material = Enum.Material.Plastic })
 	m.Parent = parent
+	if game:GetService("ServerStorage"):FindFirstChild("StreetKit") then
+		require(script.Parent.StreetKit).convertWaterTank(m)
+	end
 	return m
 end
 
@@ -471,7 +480,7 @@ function B.fridge(parent, cf, rng)
 			K.cyl(m, (cf * CFrame.new(-1.2 + i * 0.6, 0.8 + level * 1.2, -0.7)).Position, (cf * CFrame.new(-1.2 + i * 0.6, 1.6 + level * 1.2, -0.7)).Position, 0.4, { Color = GOODS[rng:NextInteger(1, #GOODS)], CanCollide = false, CastShadow = false })
 		end
 	end
-	box(m, cf * CFrame.new(0, 3, -1.15), Vector3.new(3.2, 5.6, 0.1), B.C.Glass, Enum.Material.Glass, { Transparency = 0.6, CanCollide = false })
+	box(m, cf * CFrame.new(0, 3, -1.15), Vector3.new(3.2, 5.6, 0.1), B.C.Glass, Enum.Material.SmoothPlastic, { Transparency = 0.6, CanCollide = false })
 	m.Parent = parent
 	return m
 end
@@ -491,7 +500,11 @@ end
 
 function B.ceilingLight(parent, pos, range)
 	local p = box(parent, CFrame.new(pos), Vector3.new(3, 0.25, 0.6), Color3.fromRGB(255, 250, 235), Enum.Material.Neon, { CanCollide = false, CastShadow = false, Name = "CeilingLight" })
-	local l = Instance.new("PointLight")
+	-- A downward spot, not a PointLight: lights without shadows pass through floors, and a point light
+	-- just under a ceiling floods the storey above (the Barangay Hall's 2nd floor was far too bright).
+	local l = Instance.new("SpotLight")
+	l.Face = Enum.NormalId.Bottom
+	l.Angle = 150
 	l.Range = range or 18
 	l.Brightness = 0.8
 	l.Color = Color3.fromRGB(255, 245, 225)
@@ -588,7 +601,7 @@ function B.parking(parent, cf, cols, rows)
 	box(bm, booth * CFrame.new(0, 2, 1.8), Vector3.new(4, 3.6, 0.4), B.C.Butter)
 	box(bm, booth * CFrame.new(1.8, 2, 0), Vector3.new(0.4, 3.6, 4), B.C.Butter) -- other side open (doorway)
 	box(bm, booth * CFrame.new(0, 1.2, -1.8), Vector3.new(4, 2, 0.4), B.C.Butter)
-	box(bm, booth * CFrame.new(0, 3.6, -1.8), Vector3.new(4, 2, 0.15), B.C.Glass, Enum.Material.Glass, { Transparency = 0.5 })
+	box(bm, booth * CFrame.new(0, 3.6, -1.8), Vector3.new(4, 2, 0.15), B.C.Glass, Enum.Material.SmoothPlastic, { Transparency = 0.5 })
 	box(bm, booth * CFrame.new(0, 4.9, 0) * CFrame.Angles(math.rad(8), 0, 0), Vector3.new(5.4, 0.3, 5.6), B.C.RoofRed, Enum.Material.Metal, { MaterialVariant = VARIANTS.Roof })
 	local booth0 = box(bm, booth * CFrame.new(0, 0.5, 0), Vector3.new(2, 0.2, 2), Color3.new(1, 1, 1), nil, {
 		Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, Name = "BoothSpot",

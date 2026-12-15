@@ -21,6 +21,7 @@ local Town = require(script.Parent.Town)
 local Shops = require(script.Parent.Shops)
 local City = require(script.Parent.City)
 local Plaza = require(script.Parent.TownPlaza)
+local SK = require(script.Parent.StreetKit)
 local K, C = B.K, B.C
 local box = B.box
 local V = Vector3.new
@@ -83,6 +84,9 @@ local function stringLights(parent, a: Vector3, b: Vector3, sag: number)
 			K.part(m, { Shape = Enum.PartType.Ball, Size = V(0.5, 0.5, 0.5), CFrame = CFrame.new(p - V(0, 0.3, 0)), Color = Color3.fromRGB(255, 220, 150), Material = Enum.Material.Neon, CanCollide = false, CastShadow = false })
 		end
 		prev = p
+	end
+	if SK.ready() then
+		SK.convertStringLights(m)
 	end
 	return m
 end
@@ -268,7 +272,12 @@ function M.rebuildBackLot()
 		end
 	end
 	parkingLane(root.Ground, root.Decor)
-	return backLot(root, root.Gameplay)
+	local lot = backLot(root, root.Gameplay)
+	local shopping = root:FindFirstChild("ShoppersParking")
+	if shopping and game:GetService("ServerStorage"):FindFirstChild("ShopKit") then
+		require(script.Parent.ShopKit).convertLot(shopping)
+	end
+	return lot
 end
 
 function M.build()
@@ -395,6 +404,10 @@ function M.build()
 	-- Palms along the river rail
 	for z = 152, VIP.Z0 - 4, 12 do
 		K.palm(deco, at(X1 - 2.5, z, 0.3), rng:NextNumber(15, 18), rng)
+	end
+	-- Blender shop kit (checklist #2): dress the shops, lots and paseo poles once everything is built
+	if game:GetService("ServerStorage"):FindFirstChild("ShopKit") then
+		require(script.Parent.ShopKit).convertZone()
 	end
 	return root
 end

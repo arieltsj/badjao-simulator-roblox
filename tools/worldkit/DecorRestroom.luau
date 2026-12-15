@@ -22,7 +22,7 @@ function R.build(parent, cf)
 	-- tiled skirting on the front
 	for _, x in { -6.875, 0, 6.875 } do
 		local w = if x == 0 then 4.5 else 2.25
-		wall(Vector3.new(w + 0.05, 2.6, 0.1), Vector3.new(x, 1.3, -5.35), TILE, Enum.Material.Glass).Reflectance = 0
+		wall(Vector3.new(w + 0.05, 2.6, 0.1), Vector3.new(x, 1.3, -5.35), TILE, Enum.Material.SmoothPlastic).Reflectance = 0
 	end
 	K.part(m, { Size = Vector3.new(17.4, 0.6, 11.4), CFrame = at(0, 10.3, 0), Material = Enum.Material.Concrete, Color = Color3.fromRGB(150, 150, 150) })
 	K.part(m, { Size = Vector3.new(17.8, 0.3, 1.2), CFrame = at(0, 10.1, -5.9), Material = Enum.Material.Metal, Color = Color3.fromRGB(90, 120, 130) })
@@ -40,7 +40,7 @@ function R.build(parent, cf)
 	sink:AddTag("Poso")
 	K.part(m, { Size = Vector3.new(0.6, 2.6, 0.6), CFrame = at(0, 1.4, -5.8), Color = Color3.fromRGB(235, 235, 235), Material = Enum.Material.Marble })
 	K.part(m, { Size = Vector3.new(0.2, 0.7, 0.2), CFrame = at(0, 3.6, -5.5), Color = Color3.fromRGB(190, 190, 195), Material = Enum.Material.Metal, CanCollide = false })
-	K.part(m, { Size = Vector3.new(1.6, 2, 0.1), CFrame = at(0, 5.2, -5.32), Color = Color3.fromRGB(200, 220, 230), Material = Enum.Material.Glass, Reflectance = 0.3, CanCollide = false, Name = "Mirror" })
+	K.part(m, { Size = Vector3.new(1.6, 2, 0.1), CFrame = at(0, 5.2, -5.32), Color = Color3.fromRGB(200, 220, 230), Material = Enum.Material.SmoothPlastic, Reflectance = 0.3, CanCollide = false, Name = "Mirror" })
 	-- lamp over the door
 	local bulb = K.part(m, { Size = Vector3.new(1.2, 0.4, 0.6), CFrame = at(0, 7.3, -5.5), Material = Enum.Material.Neon, Color = Color3.fromRGB(255, 240, 210), CanCollide = false, CastShadow = false })
 	local l = Instance.new("PointLight"); l.Range = 16; l.Brightness = 1; l.Color = Color3.fromRGB(255, 230, 200); l.Parent = bulb

@@ -19,7 +19,7 @@ export type Song = {
 DrumSongs.Songs = {
 	-- 152.5 BPM, 13.6 s loop. A note every 2 beats (~0.79 s) keeps it tappable on phones.
 	Kalye = {
-		Asset = "rbxassetid://135783221089898",
+		Asset = "rbxassetid://139634022787251",
 		Length = 13.607,
 		FirstBeat = 0.279,
 		BeatInterval = 0.3935,

@@ -4,6 +4,14 @@
 local CS = game:GetService("CollectionService")
 local K = {}
 
+-- The Blender street kit (StreetKit.luau), when it's loaded into ServerStorage.
+local function streetKit()
+	if game:GetService("ServerStorage"):FindFirstChild("StreetKit") then
+		return require(script.Parent.StreetKit)
+	end
+	return nil
+end
+
 local map = workspace:FindFirstChild("Map") or Instance.new("Folder")
 map.Name = "Map"
 map.Parent = workspace
@@ -179,6 +187,10 @@ function K.bush(parent, pos, rng)
 		K.part(m, { Shape = Enum.PartType.Ball, Size = Vector3.one * s, CFrame = CFrame.new(pos + Vector3.new(rng:NextNumber(-1.2, 1.2), s * 0.35, rng:NextNumber(-1.2, 1.2))), Material = Enum.Material.LeafyGrass, Color = LEAF[rng:NextInteger(1, #LEAF)], CanCollide = false })
 	end
 	m.Parent = parent
+	local sk = streetKit()
+	if sk then
+		sk.convertBush(m)
+	end
 	return m
 end
 
@@ -207,6 +219,10 @@ function K.lamp(parent, pos, facing, range)
 	light.Shadows = false
 	light.Parent = bulb
 	m.Parent = parent
+	local sk = streetKit()
+	if sk then
+		sk.convertLamp(m)
+	end
 	return m
 end
 
@@ -226,6 +242,10 @@ function K.chair(parent, pos, facing, color)
 		K.part(m, { Size = Vector3.new(0.22, 0.2, 1.8), CFrame = cf * CFrame.new(x, 2.4, 0.05), Color = color, Material = Enum.Material.Plastic, CanCollide = false })
 	end
 	m.Parent = parent
+	local sk = streetKit()
+	if sk then
+		sk.convertChair(m)
+	end
 	return m
 end
 
@@ -241,6 +261,10 @@ function K.roundTable(parent, pos, color, umbrellaColor)
 		K.disc(m, pos + Vector3.new(0, 8.05, 0), 4, 0.3, { Color = umbrellaColor:Lerp(Color3.new(1, 1, 1), 0.3), Material = Enum.Material.Fabric, CanCollide = false })
 	end
 	m.Parent = parent
+	local sk = streetKit()
+	if sk then
+		sk.convertTable(m)
+	end
 	return m
 end
 
@@ -264,6 +288,10 @@ function K.bunting(parent, a, b, sag)
 		prev = p
 	end
 	m.Parent = parent
+	local sk = streetKit()
+	if sk then
+		sk.convertBunting(m)
+	end
 	return m
 end
 

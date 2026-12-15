@@ -142,7 +142,7 @@ INTERIOR.bakery = function(m, cf, zone, rng, spec)
 	-- glass display case with bread + a couple of tables
 	local zc = zone.z0 + 3
 	box(m, cf * CFrame.new((zone.x0 + zone.x1) / 2, 1.9, zc), Vector3.new(math.min(10, zone.x1 - zone.x0 - 2), 3, 2), C.Wood, Enum.Material.WoodPlanks)
-	box(m, cf * CFrame.new((zone.x0 + zone.x1) / 2, 4, zc), Vector3.new(math.min(10, zone.x1 - zone.x0 - 2), 1.2, 2), C.Glass, Enum.Material.Glass, { Transparency = 0.5 })
+	box(m, cf * CFrame.new((zone.x0 + zone.x1) / 2, 4, zc), Vector3.new(math.min(10, zone.x1 - zone.x0 - 2), 1.2, 2), C.Glass, Enum.Material.SmoothPlastic, { Transparency = 0.5 })
 	for i = 0, 7 do
 		K.part(m, { Shape = Enum.PartType.Ball, Size = Vector3.new(0.9, 0.9, 0.9), CFrame = cf * CFrame.new((zone.x0 + zone.x1) / 2 - 3.5 + i, 3.7, zc), Color = Color3.fromRGB(215, 160, 90), CanCollide = false })
 	end
@@ -186,7 +186,7 @@ function INTERIOR.salon(m, cf, zone, rng)
 	while z <= zone.z1 - 2 do
 		local pos = (cf * CFrame.new(wallX - 3, 0.4, z)).Position
 		seatSpot(m, K.chair(m, pos, (cf * CFrame.new(wallX, 0.4, z)).Position - pos, Color3.fromRGB(40, 40, 45)))
-		box(m, cf * CFrame.new(wallX - 0.2, 5, z), Vector3.new(0.15, 3.2, 2.6), Color3.fromRGB(200, 225, 240), Enum.Material.Glass, { Reflectance = 0.3, CanCollide = false })
+		box(m, cf * CFrame.new(wallX - 0.2, 5, z), Vector3.new(0.15, 3.2, 2.6), Color3.fromRGB(200, 225, 240), Enum.Material.SmoothPlastic, { Reflectance = 0.3, CanCollide = false })
 		box(m, cf * CFrame.new(wallX - 0.6, 2.8, z), Vector3.new(0.8, 0.2, 2.6), C.White)
 		z += 4
 	end
@@ -288,7 +288,7 @@ function Shops.build(parent, name, cf, spec, rng)
 	-- the door: a glass panel. Guarded shops get the door (the guard stands by it) but no Bukas Pinto:
 	-- the guard opens it (map rework ruling, 2026-12-14).
 	if spec.bukasPinto or spec.guard then
-		local door = box(m, cf * CFrame.new(doorX, 4.4, -D / 2), Vector3.new(doorW - 0.2, 7.6, 0.3), C.Glass, Enum.Material.Glass, {
+		local door = box(m, cf * CFrame.new(doorX, 4.4, -D / 2), Vector3.new(doorW - 0.2, 7.6, 0.3), C.Glass, Enum.Material.SmoothPlastic, {
 			Transparency = 0.5, CanCollide = false, Name = "Door",
 		})
 		door:SetAttribute("Outward", cf.LookVector)
@@ -321,7 +321,7 @@ function Shops.build(parent, name, cf, spec, rng)
 	end
 	if spec.interior == "bank" or spec.interior == "pawnshop" or spec.interior == "service" then
 		-- glass teller partition
-		box(m, cf * CFrame.new(0, 5.2, counterZ + 0.4), Vector3.new(counterW, 3.2, 0.15), C.Glass, Enum.Material.Glass, { Transparency = 0.5, CanCollide = false })
+		box(m, cf * CFrame.new(0, 5.2, counterZ + 0.4), Vector3.new(counterW, 3.2, 0.15), C.Glass, Enum.Material.SmoothPlastic, { Transparency = 0.5, CanCollide = false })
 	end
 	if spec.vendor ~= false then
 		marker(m, CFrame.lookAt((cf * CFrame.new(0, 0.5, counterZ + 2.1)).Position, (cf * CFrame.new(0, 0.5, counterZ - 5)).Position), "VendorSpot", "VendorSpot")
@@ -418,6 +418,10 @@ function Shops.stall(parent, name, cf, spec, rng)
 	B.ceilingLight(m, (cf * CFrame.new(0, 7, 0)).Position, 14)
 	if spec.vendor ~= false then
 		marker(m, CFrame.lookAt((cf * CFrame.new(-1.2, 0.5, -D / 2 + 3.6)).Position, (cf * CFrame.new(-1.2, 0.5, -D / 2 - 3)).Position), "VendorSpot", "VendorSpot")
+	end
+	-- Swap the part-built structure for the Blender stall kit when it's loaded (11 x 8 stalls only).
+	if game:GetService("ServerStorage"):FindFirstChild("StallKit") then
+		require(script.Parent.StallKit).convert(m)
 	end
 	m.Parent = parent
 	return m

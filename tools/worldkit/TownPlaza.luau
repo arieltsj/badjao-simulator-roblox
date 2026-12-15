@@ -18,6 +18,14 @@ local Town = require(script.Parent.Town)
 local City = require(script.Parent.City)
 local Shops = require(script.Parent.Shops)
 local Restroom = require(script.Parent.DecorRestroom)
+
+-- The Blender street kit (StreetKit.luau), when it's loaded into ServerStorage.
+local function streetKit()
+	if game:GetService("ServerStorage"):FindFirstChild("StreetKit") then
+		return require(script.Parent.StreetKit)
+	end
+	return nil
+end
 local K, C = B.K, B.C
 local box = B.box
 local V = Vector3.new
@@ -116,6 +124,9 @@ local function tent(parent, cf: CFrame, color: Color3, title: string, rng, shopI
 	end
 	B.sign(m, cf * CFrame.new(0, H + 2.6, 0.2), W - 2, 1.8, title, color, C.White, { stroke = true })
 	vendorAt(m, (cf * CFrame.new(0, 0, 3.8)).Position, cf.LookVector)
+	if game:GetService("ServerStorage"):FindFirstChild("FiestaKit") then
+		require(script.Parent.FiestaKit).convertTent(m) -- Blender tent in place of the parts
+	end
 	return m
 end
 
@@ -157,6 +168,9 @@ local function cart(parent, cf: CFrame, kind: string, rng)
 		end
 	end
 	vendorAt(m, (cf * CFrame.new(0, 0, 3)).Position, cf.LookVector)
+	if game:GetService("ServerStorage"):FindFirstChild("FiestaKit") then
+		require(script.Parent.FiestaKit).convertCart(m) -- Blender cart in place of the parts
+	end
 	return m
 end
 
@@ -171,18 +185,27 @@ local function poso(parent, pos: Vector3, facing: Vector3)
 	pump:AddTag("Poso")
 	K.cyl(m, (cf * CFrame.new(0, 4.6, 0.3)).Position, (cf * CFrame.new(0, 4.2, -1.2)).Position, 0.5, { Color = Color3.fromRGB(60, 110, 90), Material = Enum.Material.Metal, CanCollide = false })
 	K.cyl(m, (cf * CFrame.new(0, 5.6, 1)).Position, (cf * CFrame.new(0, 6.4, 3.6)).Position, 0.3, { Color = Color3.fromRGB(45, 45, 50), Material = Enum.Material.Metal, CanCollide = false })
+	local sk = streetKit()
+	if sk then
+		sk.convertPoso(m)
+	end
 	return m
 end
 
--- Green trash can; the can body is the TrashCan part (Scavenging adds the Dig prompt).
-local function trashCan(parent, pos: Vector3, district: string?)
+-- Green trash can; the can body is the TrashCan part (Scavenging adds the Dig prompt). With the
+-- street kit loaded it becomes a StreetBin mesh, unless keepParts (Area A dresses its own bins).
+local function trashCan(parent, pos: Vector3, district: string?, keepParts: boolean?)
 	local can = box(parent, CFrame.new(pos + V(0, 2.5, 0)), V(3.6, 5, 3.6), Color3.fromRGB(60, 140, 80), Enum.Material.Plastic, { Name = "TrashCan" })
 	can:SetAttribute("District", district or "Plaza")
 	can:SetAttribute("CooldownSeconds", 180)
 	can:AddTag("TrashCan")
-	box(parent, CFrame.new(pos + V(0, 5.15, 0)), V(4, 0.35, 4), Color3.fromRGB(45, 110, 60), Enum.Material.Plastic, { CanCollide = false, Name = "Lid" })
-	box(parent, CFrame.new(pos + V(0, 3, -1.85)), V(2.6, 1.2, 0.05), C.White, nil, { CanCollide = false, Name = "Label" })
-	return can
+	local lid = box(parent, CFrame.new(pos + V(0, 5.15, 0)), V(4, 0.35, 4), Color3.fromRGB(45, 110, 60), Enum.Material.Plastic, { CanCollide = false, Name = "Lid" })
+	local label = box(parent, CFrame.new(pos + V(0, 3, -1.85)), V(2.6, 1.2, 0.05), C.White, nil, { CanCollide = false, Name = "Label" })
+	local sk = not keepParts and streetKit()
+	if sk then
+		sk.convertTrashCan(can)
+	end
+	return can, lid, label
 end
 
 local function bambooPole(parent, pos: Vector3, h: number)
@@ -217,6 +240,10 @@ local function planter(parent, c: Vector3, rng)
 	cylY(m, c + V(0, 0.9, 0), 9, 1.8, STONE, Enum.Material.Concrete, { Name = "Ledge" })
 	cylY(m, c + V(0, 1.82, 0), 7.6, 0.1, Color3.fromRGB(95, 150, 70), Enum.Material.Grass)
 	K.roundTree(m, c + V(0, 1.8, 0), rng:NextNumber(0.9, 1.1), rng)
+	local sk = streetKit()
+	if sk then
+		sk.convertPlanter(m)
+	end
 	return m
 end
 
@@ -618,6 +645,10 @@ function P.build()
 		Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, Name = "PlazaSafeZone",
 	})
 	sz:AddTag("SafeZone")
+	-- Swap the part-built landmarks for the Blender meshes (PlazaKit.luau), when the kit is loaded.
+	if game:GetService("ServerStorage"):FindFirstChild("PlazaKit") then
+		require(script.Parent.PlazaKit).convertPlaza()
+	end
 	return root
 end
 
