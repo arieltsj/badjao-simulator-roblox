@@ -2,6 +2,7 @@
 
 A Filipino street-life simulator on Roblox. The full design is in
 [docs/Badjao Simulator - Game Design Document.pdf](docs/).
+What's done, what's next and open decisions: [docs/TODO.md](docs/TODO.md).
 
 Code lives in this repo and syncs into Roblox Studio with [Rojo](https://rojo.space).
 The map and models are built in Studio itself; Rojo only owns the code folders.

@@ -1,10 +1,15 @@
 --!strict
 -- Home system (GDD: Home system): random plot on join, owner-only shower, alkansya (bank) and banig.
 -- Every prompt checks ownership on the server. The door is opened client-side for the owner only.
+--
+-- Plots (tag HomePlot, PlotId) are permanent in the slums. The house is not: when a player joins,
+-- one of ServerStorage.HomeTemplates is cloned onto their plot's HouseAnchor, and it is removed when
+-- they leave (map rework, 2026-12-14). Template parts carry their tags in a SpawnTags attribute.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
 
 local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
@@ -13,10 +18,12 @@ local Remotes = require(Shared.Remotes)
 local PlayerData = require(script.Parent.PlayerData)
 local Analytics = require(script.Parent.Analytics)
 local Goals = require(script.Parent.Goals)
+local KalyePass = require(script.Parent.KalyePass)
 
 local HomeService = {}
 
 local plots: { [number]: Model } = {}
+local templates: { Model } = {}
 local owners: { [number]: Player } = {}
 local playerPlot: { [Player]: number } = {}
 local cooldowns: { [Player]: { [string]: number } } = {}
@@ -173,6 +180,7 @@ local function setupShower(part: Instance)
 				PlayerData.Sync(player)
 			end
 			notify(player, "Fresh and clean! Hygiene is 100.", "good")
+			KalyePass.Track(player, "Shower")
 		end)
 	end)
 end
@@ -253,8 +261,61 @@ end
 
 ------------------------------------------------------------------ Plots
 
+-- Per-plot house colours (painted plywood walls, rusty or painted tin roofs, painted doors).
+local PAINT = {
+	Wall = { Color3.fromRGB(196, 160, 112), Color3.fromRGB(170, 130, 90), Color3.fromRGB(205, 180, 140), Color3.fromRGB(120, 170, 160), Color3.fromRGB(215, 150, 130), Color3.fromRGB(150, 175, 210), Color3.fromRGB(225, 205, 120) },
+	Roof = { Color3.fromRGB(150, 90, 60), Color3.fromRGB(120, 120, 125), Color3.fromRGB(70, 120, 150), Color3.fromRGB(170, 70, 55), Color3.fromRGB(95, 130, 90) },
+	Door = { Color3.fromRGB(60, 100, 160), Color3.fromRGB(150, 60, 50), Color3.fromRGB(60, 130, 90), Color3.fromRGB(200, 150, 50) },
+}
+local SETUPS: { [string]: (Instance) -> () } -- filled below (the prompt builders)
+
+local function spawnHouse(id: number)
+	local plot = plots[id]
+	local anchor = plot and plot:FindFirstChild("HouseAnchor")
+	if not plot or not anchor or not anchor:IsA("BasePart") or #templates == 0 or plot:FindFirstChild("House") then
+		return
+	end
+	local house = templates[(id - 1) % #templates + 1]:Clone()
+	house.Name = "House"
+	local rng = Random.new(id * 7919)
+	local colors = {}
+	for kind, list in PAINT do
+		colors[kind] = list[rng:NextInteger(1, #list)]
+	end
+	for _, d in house:GetDescendants() do
+		local tags = d:GetAttribute("SpawnTags")
+		if type(tags) == "string" then
+			for _, tag in string.split(tags, ",") do
+				d:AddTag(tag)
+			end
+			d:SetAttribute("SpawnTags", nil)
+			d:SetAttribute("PlotId", id)
+		end
+		local paint = d:GetAttribute("Paint")
+		if type(paint) == "string" and colors[paint] and d:IsA("BasePart") then
+			d.Color = colors[paint]
+		end
+	end
+	house:PivotTo(anchor.CFrame)
+	house.Parent = plot -- attributes and tags are set first: the client's HomeDoor handler reads PlotId
+	for tag, setup in SETUPS do
+		for _, d in house:GetDescendants() do
+			if d:HasTag(tag) then
+				setup(d)
+			end
+		end
+	end
+end
+
+local function removeHouse(id: number)
+	local house = plots[id] and plots[id]:FindFirstChild("House")
+	if house then
+		house:Destroy()
+	end
+end
+
 local function setSign(plot: Model, player: Player?)
-	local door = plot:FindFirstChild("Door")
+	local door = plot:FindFirstChild("Door", true)
 	if not door then
 		return
 	end
@@ -269,7 +330,7 @@ local function setSign(plot: Model, player: Player?)
 		local gui = Instance.new("BillboardGui")
 		gui.Name = "OwnerSign"
 		gui.Size = UDim2.fromOffset(200, 40)
-		gui.StudsOffset = Vector3.new(0, 7, 0)
+		gui.StudsOffset = Vector3.new(0, 9, 0) -- above the roof (door centre is ~4 up, the roof ~11)
 		gui.MaxDistance = 60
 		local label = Instance.new("TextLabel")
 		label.Name = "Label"
@@ -310,6 +371,7 @@ function HomeService.OnPlayerAdded(player: Player)
 	owners[id] = player
 	playerPlot[player] = id
 	plots[id]:SetAttribute("OwnerUserId", player.UserId)
+	spawnHouse(id)
 	player:SetAttribute("HomePlotId", id)
 	setSign(plots[id], player)
 
@@ -332,7 +394,7 @@ function HomeService.OnPlayerRemoving(player: Player)
 	if id then
 		owners[id] = nil
 		plots[id]:SetAttribute("OwnerUserId", nil)
-		setSign(plots[id], nil)
+		removeHouse(id)
 	end
 	playerPlot[player] = nil
 	cooldowns[player] = nil
@@ -341,16 +403,26 @@ end
 function HomeService.Init()
 	for _, plot in CollectionService:GetTagged("HomePlot") do
 		local id = plot:GetAttribute("PlotId")
-		if plot:IsA("Model") and type(id) == "number" then
+		if plot:IsA("Model") and type(id) == "number" and plot:IsDescendantOf(workspace) then
 			plots[id] = plot
+			removeHouse(id) -- a house left in the map by a build preview
 		end
 	end
-	local setups = { HomeShower = setupShower, HomeAlkansya = setupAlkansya, HomeBanig = setupBanig }
-	for tag, setup in setups do
-		for _, part in CollectionService:GetTagged(tag) do
-			setup(part)
+	local folder = ServerStorage:FindFirstChild("HomeTemplates")
+	if folder then
+		for _, t in folder:GetChildren() do
+			if t:IsA("Model") then
+				table.insert(templates, t)
+			end
 		end
+		table.sort(templates, function(a, b)
+			return a.Name < b.Name
+		end)
 	end
+	if #templates == 0 then
+		warn("[Homes] no house templates in ServerStorage.HomeTemplates")
+	end
+	SETUPS = { HomeShower = setupShower, HomeAlkansya = setupAlkansya, HomeBanig = setupBanig }
 end
 
 return HomeService

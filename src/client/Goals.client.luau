@@ -12,7 +12,7 @@ local C = UIKit.Colors
 
 -- Indexed by step number; step 1 (joined) is always done before the tracker shows.
 local GOALS: { [number]: { Icon: string, Text: string } } = {
-	[2] = { Icon = UIKit.Icons.Beg, Text = "Walk to the Plaza, the big open square" },
+	[2] = { Icon = UIKit.Icons.Beg, Text = "Walk east to the Plaza: cross the footbridge over the highway" },
 	[3] = { Icon = UIKit.Icons.Beg, Text = "Press Beg to sit down and hold up your sign" },
 	[4] = { Icon = UIKit.Icons.Coin, Text = "Wait for a passerby to give you coins" },
 	[5] = { Icon = UIKit.Icons.Star, Text = "Keep begging to reach Lv 3 and unlock Bukas Pinto" },

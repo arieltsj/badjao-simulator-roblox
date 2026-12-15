@@ -5,6 +5,8 @@
 -- "Open door" prompt appears for a few seconds; the FIRST player to press it is rewarded (XP + Honor,
 -- 40% chance of a tip). Nobody helps: the customer opens the door themselves.
 -- Entering customers are borrowed from the roaming crowd; leaving customers rejoin it.
+-- Buildings with a real interior (NPCIndoorSpot markers inside the door's model) keep customers
+-- visible: they walk in to a spot, stay, and walk back out. Buildings without one hide them (Stash).
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -26,14 +28,15 @@ local cfg = Jobs.BukasPinto
 local MIN_LEVEL = Leveling.Unlocks.BukasPinto
 local OWNER = "BukasPinto"
 
-type Inside = { NPC: NPCs.NPC, ReadyAt: number }
+type Inside = { NPC: NPCs.NPC, ReadyAt: number, Spot: BasePart? }
 type Door = {
 	Part: BasePart,
 	Prompt: ProximityPrompt,
 	Outward: Vector3,
 	Outside: Vector3, -- where an entering customer waits
 	InFront: Vector3, -- where a leaving customer waits, just inside
-	Deep: Vector3, -- where customers vanish / appear inside
+	Deep: Vector3, -- where customers vanish / appear inside (buildings without spots)
+	Spots: { BasePart }, -- indoor spots customers walk to and stay at
 	Inside: { Inside },
 }
 
@@ -159,17 +162,32 @@ local function enter(door: Door): boolean
 	NPCs.Face(npc, door.Part.Position)
 	task.wait(0.3)
 	window(door, npc)
-	NPCs.StepTo(npc, door.Deep)
-	NPCs.Stash(npc)
-	table.insert(door.Inside, { NPC = npc, ReadyAt = os.clock() + math.random(cfg.DwellMin, cfg.DwellMax) })
+	local spot = NPCs.TakeSpot(door.Spots, npc)
+	NPCs.StepTo(npc, door.InFront)
+	if spot then
+		NPCs.WalkTo(npc, spot.Position)
+		NPCs.Occupy(npc, spot) -- sit and eat, join the queue, or browse
+	else
+		NPCs.StepTo(npc, door.Deep)
+		NPCs.Stash(npc)
+	end
+	table.insert(door.Inside, { NPC = npc, ReadyAt = os.clock() + math.random(cfg.DwellMin, cfg.DwellMax), Spot = spot })
 	return true
 end
 
 local function leave(door: Door, index: number)
-	local npc = table.remove(door.Inside, index).NPC
+	local entry = table.remove(door.Inside, index)
+	local npc = entry.NPC
 	setWaiting(door, "out")
-	NPCs.Unstash(npc, CFrame.lookAt(door.Deep, door.Deep + door.Outward))
-	task.wait(cfg.LeaveNoticeSeconds) -- visible inside, so players can head for the door
+	if entry.Spot then
+		-- already visible inside: stand up and walk to the door (takes about as long as the notice)
+		NPCs.Vacate(npc, entry.Spot)
+		NPCs.WalkTo(npc, door.InFront)
+		NPCs.FreeSpot(entry.Spot)
+	else
+		NPCs.Unstash(npc, CFrame.lookAt(door.Deep, door.Deep + door.Outward))
+		task.wait(cfg.LeaveNoticeSeconds) -- visible inside, so players can head for the door
+	end
 	NPCs.StepTo(npc, door.InFront)
 	NPCs.Face(npc, door.Outside)
 	task.wait(0.3)
@@ -224,11 +242,26 @@ local function setupDoor(part: Instance)
 		Outside = ground + outward * 3,
 		InFront = ground - outward * 2.5,
 		Deep = ground - outward * 8,
+		Spots = if part.Parent then NPCs.IndoorSpotsIn(part.Parent) else {},
 		Inside = {},
 	}
+	NPCs.ReserveSpots(door.Spots)
 	local rng = Random.new()
 	for _ = 1, cfg.StartInside do
-		table.insert(door.Inside, { NPC = NPCs.SpawnStashed(OWNER), ReadyAt = os.clock() + rng:NextNumber(0, cfg.DwellMax) })
+		local readyAt = os.clock() + rng:NextNumber(0, cfg.DwellMax)
+		if #door.Spots > 0 then
+			-- start already inside, standing at a spot
+			local placeholder = door.Spots[1]
+			local npc = NPCs.SpawnAt(placeholder.Position, placeholder.CFrame.LookVector, OWNER)
+			local spot = NPCs.TakeSpot(door.Spots, npc)
+			if spot then
+				npc.Model:PivotTo(CFrame.lookAt(spot.Position + Vector3.new(0, 3, 0), spot.Position + Vector3.new(0, 3, 0) + spot.CFrame.LookVector))
+				NPCs.Occupy(npc, spot)
+			end
+			table.insert(door.Inside, { NPC = npc, ReadyAt = readyAt, Spot = spot })
+		else
+			table.insert(door.Inside, { NPC = NPCs.SpawnStashed(OWNER), ReadyAt = readyAt })
+		end
 	end
 
 	task.spawn(function()
@@ -244,11 +277,33 @@ local function setupDoor(part: Instance)
 	end)
 end
 
+-- Guarded shops have no Bukas Pinto (the guard opens the door; map rework ruling): a door whose
+-- building has a GuardSpot is skipped even if it is tagged.
+local function guarded(part: Instance): boolean
+	local building = part.Parent
+	if not building then
+		return false
+	end
+	for _, d in building:GetDescendants() do
+		if CollectionService:HasTag(d, "GuardSpot") then
+			return true
+		end
+	end
+	return false
+end
+
+local function setupUnguarded(part: Instance)
+	if guarded(part) then
+		return
+	end
+	setupDoor(part)
+end
+
 function BukasPinto.Init()
 	for _, part in CollectionService:GetTagged("BukasPintoDoor") do
-		setupDoor(part)
+		setupUnguarded(part)
 	end
-	CollectionService:GetInstanceAddedSignal("BukasPintoDoor"):Connect(setupDoor)
+	CollectionService:GetInstanceAddedSignal("BukasPintoDoor"):Connect(setupUnguarded)
 end
 
 return BukasPinto

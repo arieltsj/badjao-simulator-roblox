@@ -163,6 +163,12 @@ ICONS["odds"] = svg(f'''
 <circle cx="88" cy="168" r="16" fill="{O}" stroke="none"/><circle cx="168" cy="168" r="16" fill="{O}" stroke="none"/>''')
 
 os.makedirs(OUT, exist_ok=True)
+ICONS["trade"] = svg(f'''
+<path d="M40 96 h118 v-34 l62 52 l-62 52 v-34 h-118z" fill="#4cc274"/>
+<path d="M216 172 h-118 v-34 l-62 52 l62 52 v-34 h118z" fill="#ffb02e"/>
+{hl("M50 102 h112 v-24 l12 10 v8 h-124z", 0.4)}
+{hl("M206 178 h-112 v-24 l-12 10 v8 h124z", 0.35)}''')
+
 for name, data in ICONS.items():
     with open(os.path.join(OUT, name + ".svg"), "w", encoding="utf-8") as f:
         f.write(data)

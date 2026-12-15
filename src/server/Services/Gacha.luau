@@ -1,6 +1,7 @@
 --!strict
--- Gacha boxes (GDD: Gacha system). MVP: Basura Box (found while scavenging) and Kalye Box
--- (250 coins or 1 Gacha Ticket at the sari-sari store). Robux boxes ship in Phase 2.
+-- Gacha boxes (GDD: Gacha system). Basura Box (scavenging, VIP daily), Kalye Box (250 coins or 1
+-- Gacha Ticket at the sari-sari store), and Tambol/Kotse/Karatula (600 coins or a ticket at the
+-- store, or bought with Robux anywhere: Monetization.luau puts them in the Bag).
 --
 -- Pity per box type: Epic or better guaranteed within 30 pulls, Legendary or better within 90
 -- (only for boxes that contain those rarities). Duplicates become Shards.
@@ -16,6 +17,7 @@ local Shops = require(Shared.GameData.Shops)
 local Remotes = require(Shared.Remotes)
 local PlayerData = require(script.Parent.PlayerData)
 local Inventory = require(script.Parent.Inventory)
+local KalyePass = require(script.Parent.KalyePass)
 
 local Gacha = {}
 
@@ -30,18 +32,14 @@ export type PullResult = {
 	Shards: number, -- shards given instead of the item (duplicates)
 }
 
-local function rollRarity(box: Boxes.Box, minOrder: number): string
-	local total = 0
-	for rarity, pct in box.Odds do
-		if Items.Rarities[rarity].Order >= minOrder then
-			total += pct
-		end
-	end
-	local pick = math.random() * total
+-- Rolls with exactly the odds the odds panel shows for this player's next pull.
+local function rollRarity(box: Boxes.Box, pity: Boxes.PityState): string
+	local odds = Boxes.EffectiveOdds(box, pity)
+	local pick = math.random() * 100
 	local last = "Common"
 	for _, info in Items.RarityList do
-		local pct = box.Odds[info.Name]
-		if pct and pct > 0 and info.Order >= minOrder then
+		local pct = odds[info.Name]
+		if pct then
 			last = info.Name
 			pick -= pct
 			if pick <= 0 then
@@ -81,14 +79,7 @@ function Gacha.Pull(player: Player, boxId: string): PullResult?
 		data.Pity[boxId] = pity
 	end
 
-	local minOrder = 1
-	if Boxes.HasRarityAtLeast(box, LEGENDARY) and pity.SinceLegendary + 1 >= Boxes.Pity.LegendaryWithin then
-		minOrder = LEGENDARY
-	elseif Boxes.HasRarityAtLeast(box, EPIC) and pity.SinceEpic + 1 >= Boxes.Pity.EpicWithin then
-		minOrder = EPIC
-	end
-
-	local rarity = rollRarity(box, minOrder)
+	local rarity = rollRarity(box, pity)
 	local options = Boxes.Pool(box)[rarity]
 	local template = options[math.random(1, #options)]
 	local order = Items.Rarities[rarity].Order
@@ -167,6 +158,7 @@ function Gacha.OpenBox(player: Player, boxId: unknown, payWith: unknown): (boole
 	if not result then
 		return false, "Something went wrong."
 	end
+	KalyePass.Track(player, "OpenBox")
 	return true, "Opened " .. box.Name .. ".", result
 end
 
@@ -189,6 +181,9 @@ local function setupVendor(counter: Instance)
 		end
 	end)
 end
+
+-- True when the player stands at the box vendor counter (the Sari-Sari). Robux box purchases check it too.
+Gacha.NearVendor = nearVendor
 
 function Gacha.Init()
 	Remotes.OpenBox.OnServerInvoke = Gacha.OpenBox

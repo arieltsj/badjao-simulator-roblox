@@ -55,6 +55,29 @@ export type Data = {
 	Onboarding: number, -- last onboarding step reached (Goals.luau)
 	Firsts: { [string]: boolean }, -- one-time milestones for the goal tracker, e.g. Begged, Door
 	PlaySeconds: number, -- total time played, for time-to-first-job analytics
+	RespectAt: number, -- os.time() of the last Pay Respect (cooldown)
+	Pass: PassData, -- Kalye Pass progress for PassSeason (reset when a new season starts)
+	Quests: QuestData,
+	VIPDailyDay: number, -- UTC day number of the last free VIP Basura Box
+	XPBoostUntil: number, -- os.time() until which XP is doubled
+	LifetimeCoins: number, -- all coins ever earned from jobs (Hall of Fame; never goes down)
+	LifetimeHonor: number, -- all Honor ever gained (Hall of Fame; losses don't subtract)
+}
+
+export type PassData = {
+	Season: number,
+	Points: number,
+	Premium: boolean,
+	ClaimedFree: { [string]: boolean }, -- tier (as string) -> claimed
+	ClaimedPremium: { [string]: boolean },
+}
+
+export type QuestState = { Id: string, Progress: number, Done: boolean }
+export type QuestData = {
+	Day: number,
+	Week: number,
+	Daily: { QuestState },
+	Weekly: { QuestState },
 }
 
 local TEMPLATE: Data = {
@@ -81,12 +104,19 @@ local TEMPLATE: Data = {
 	Onboarding = 0,
 	Firsts = {},
 	PlaySeconds = 0,
+	RespectAt = 0,
+	Pass = { Season = 0, Points = 0, Premium = false, ClaimedFree = {}, ClaimedPremium = {} },
+	Quests = { Day = 0, Week = 0, Daily = {}, Weekly = {} },
+	VIPDailyDay = 0,
+	XPBoostUntil = 0,
+	LifetimeCoins = 0,
+	LifetimeHonor = 0,
 }
 
 -- Values mirrored to Player attributes for the client UI.
 local MIRRORED = {
 	"Coins", "Bank", "Tickets", "Shards", "Level", "XP",
-	"Hunger", "Hygiene", "Honor", "Mood", "CoinHolderTier",
+	"Hunger", "Hygiene", "Honor", "Mood", "CoinHolderTier", "XPBoostUntil",
 }
 
 local MAX_RECEIPTS = 100
@@ -161,7 +191,7 @@ function PlayerData.SpendCoins(player: Player, amount: number, sku: string): boo
 	return true
 end
 
--- Adds XP (VIP bonus applied) and handles level-ups (+1 Gacha Ticket per level).
+-- Adds XP (VIP bonus and 2x XP boost applied) and handles level-ups (+1 Gacha Ticket per level).
 -- Returns the number of levels gained.
 function PlayerData.AddXP(player: Player, amount: number): number
 	local data = PlayerData.Get(player)
@@ -170,6 +200,9 @@ function PlayerData.AddXP(player: Player, amount: number): number
 	end
 	if player:GetAttribute("VIP") then
 		amount = math.floor(amount * Config.VIP.XPMultiplier + 0.5)
+	end
+	if data.XPBoostUntil > os.time() then
+		amount *= 2
 	end
 	data.XP += amount
 	local gained = 0
@@ -205,6 +238,9 @@ function PlayerData.AddHonor(player: Player, delta: number)
 		return
 	end
 	data.Honor = math.clamp(data.Honor + delta, Stats.Honor.Min, Stats.Honor.Max)
+	if delta > 0 then
+		data.LifetimeHonor += delta
+	end
 	PlayerData.Sync(player)
 end
 

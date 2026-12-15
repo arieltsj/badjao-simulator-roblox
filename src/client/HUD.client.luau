@@ -84,11 +84,27 @@ local function refresh()
 	setHunger(hunger / Stats.Hunger.Max, if player:GetAttribute("Sprinting") then "Hunger (running)" else "Hunger", tostring(hunger))
 	setHygiene(hygiene / Stats.Hygiene.Max, "Hygiene", tostring(hygiene))
 	local mood = (player:GetAttribute("Mood") :: string?) or "Neutral"
-	moodLabel.Text = `{mood}  ·  {Stats.TitleFor(num("Honor"), mood)}`
+	local text = `{mood}  ·  {Stats.TitleFor(num("Honor"), mood)}`
+	if player:GetAttribute("VIP") then
+		text ..= "  ·  VIP"
+	end
+	local boost = num("XPBoostUntil") - workspace:GetServerTimeNow()
+	if boost > 0 then
+		text ..= `  ·  2x XP {math.floor(boost / 60)}:{string.format("%02d", math.floor(boost % 60))}`
+	end
+	moodLabel.Text = text
 end
 
 player.AttributeChanged:Connect(refresh)
 refresh()
+task.spawn(function() -- ticks the 2x XP countdown
+	while true do
+		task.wait(1)
+		if num("XPBoostUntil") > workspace:GetServerTimeNow() - 2 then
+			refresh()
+		end
+	end
+end)
 
 ------------------------------------------------------------------ Toasts (top-center)
 
@@ -173,13 +189,143 @@ local overlayText = UIKit.label({
 	Parent = overlay,
 })
 
+overlayText.Size = UDim2.new(0.8, 0, 0, 130)
+
+-- Others see a "Feed (Revive)" prompt on you while you're fainted; hide it on your own screen.
+local function hideOwnRevivePrompt(character: Model)
+	local function check(d: Instance)
+		if d.Name == "RevivePrompt" and d:IsA("ProximityPrompt") then
+			d.Enabled = false
+		end
+	end
+	for _, d in character:GetDescendants() do
+		check(d)
+	end
+	character.DescendantAdded:Connect(check)
+end
+if player.Character then
+	hideOwnRevivePrompt(player.Character)
+end
+player.CharacterAdded:Connect(hideOwnRevivePrompt)
+
 RunService.RenderStepped:Connect(function()
 	local endsAt = player:GetAttribute("KnockoutEndsAt") :: number?
 	if player:GetAttribute("KnockedOut") and endsAt then
 		local left = math.max(0, math.ceil(endsAt - workspace:GetServerTimeNow()))
 		overlay.Visible = true
-		overlayText.Text = `STARVING!\nKnocked out: {left}s`
+		overlayText.Text = `STARVING!\nKnocked out: {left}s\nAnyone with food can revive you.`
 	else
 		overlay.Visible = false
+	end
+end)
+
+------------------------------------------------------------------ Hygiene tips (under the stats panel)
+-- Activity tips: right after you start something that pays less when you're dirty (Begging, Wiping).
+-- Idle tip: when Hygiene is low and you aren't doing anything, a reminder every few minutes and whenever
+-- Hygiene drops into a worse band.
+
+local ProximityPromptService = game:GetService("ProximityPromptService")
+
+local LOW = Stats.Hygiene.GuardBlockBelow -- 40: same line where guards stop you
+local FLIES = Stats.Hygiene.PayoutBands[2].Min -- 20: flies start below this
+local TIP_SECONDS = 9
+local IDLE_REPEAT = 180
+local ACTIVITY_REPEAT = 60
+
+local tipRow = UIKit.new("Frame", {
+	Name = "HygieneTip",
+	Size = UDim2.new(1, 0, 0, 0),
+	AutomaticSize = Enum.AutomaticSize.Y,
+	BackgroundColor3 = C.Hygiene,
+	BackgroundTransparency = 0.82,
+	LayoutOrder = 6,
+	Visible = false,
+	Parent = panel,
+}, { UIKit.corner(8), UIKit.padding(6, 8) })
+local tipLabel = UIKit.label({
+	Size = UDim2.new(1, 0, 0, 0),
+	AutomaticSize = Enum.AutomaticSize.Y,
+	TextScaled = false,
+	TextSize = 14,
+	TextWrapped = true,
+	RichText = true,
+	Font = UIKit.Fonts.Regular,
+	Parent = tipRow,
+})
+
+local tipToken = 0
+local function showTip(text: string)
+	tipToken += 1
+	local mine = tipToken
+	tipLabel.Text = text
+	tipRow.Visible = true
+	task.delay(TIP_SECONDS, function()
+		if tipToken == mine then
+			tipRow.Visible = false
+		end
+	end)
+end
+
+local function percent(hygiene: number): number
+	return math.floor(Stats.HygienePayout(hygiene) * 100 + 0.5)
+end
+
+local REFILL = "A wash at home or at the poso fills it back up."
+local lastActivityTip: { [string]: number } = {}
+
+-- what: "begging pays" / "drivers tip"; full: "coins" / "tips"
+local function activityTip(key: string, what: string, full: string)
+	local hygiene = num("Hygiene")
+	if hygiene >= LOW or os.clock() - (lastActivityTip[key] or -math.huge) < ACTIVITY_REPEAT then
+		return
+	end
+	lastActivityTip[key] = os.clock()
+	showTip(`<b>Hygiene {hygiene}: {what} {percent(hygiene)}%.</b> Fill up your Hygiene at home or at the poso for full {full}.`)
+end
+
+player:GetAttributeChangedSignal("Begging"):Connect(function()
+	if player:GetAttribute("Begging") then
+		activityTip("Beg", "begging pays", "coins")
+	end
+end)
+
+ProximityPromptService.PromptTriggered:Connect(function(prompt)
+	if prompt.Name == "WipePrompt" then
+		activityTip("Wipe", "drivers tip", "tips")
+	end
+end)
+
+local function busy(): boolean
+	for _, name in { "Begging", "Drumming", "Busy", "ActiveJob", "KnockedOut", "Detained" } do
+		if player:GetAttribute(name) then
+			return true
+		end
+	end
+	return false
+end
+
+local function band(hygiene: number): number
+	return if hygiene <= 0 then 3 elseif hygiene < FLIES then 2 elseif hygiene < LOW then 1 else 0
+end
+
+local lastIdleTip, shownBand = -math.huge, 0
+task.spawn(function()
+	while true do
+		task.wait(1)
+		local hygiene = num("Hygiene")
+		local b = band(hygiene)
+		shownBand = math.min(shownBand, b) -- after a bath, the next drop warns again right away
+		if b == 0 or busy() or (b <= shownBand and os.clock() - lastIdleTip < IDLE_REPEAT) then
+			continue
+		end
+		shownBand, lastIdleTip = b, os.clock()
+		local p = percent(hygiene)
+		if b == 3 then
+			showTip(`<b>Hygiene is empty!</b> Begging and wiping pay only {p}%, people walk around you, and guards won't let you in. {REFILL}`)
+		elseif b == 2 then
+			showTip(`<b>Very low Hygiene ({hygiene}).</b> The langaw found you! Begging and wiping pay {p}%, and guards won't let you in. {REFILL}`)
+		else
+			showTip(`<b>Low Hygiene ({hygiene}).</b> Begging and wiping pay {p}%, and shop guards need {LOW}+ Hygiene to let you in. {REFILL}`)
+		end
 	end
 end)

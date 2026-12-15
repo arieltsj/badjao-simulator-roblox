@@ -11,6 +11,7 @@ local Boxes = require(Shared.GameData.Boxes)
 local Items = require(Shared.GameData.Items)
 local Remotes = require(Shared.Remotes)
 local UIKit = require(script.Parent.UIKit)
+local Store = require(script.Parent.Store)
 
 local player = Players.LocalPlayer
 local C = UIKit.Colors
@@ -150,6 +151,11 @@ local function showOdds(boxId: string)
 		})
 	end
 	local pity = inv.Pity[boxId] or { SinceEpic = 0, SinceLegendary = 0 }
+	local odds = Boxes.EffectiveOdds(box, pity)
+	line("Odds for your next pull from this box:", C.Text, true)
+	if Boxes.MinOrder(box, pity) > 1 then
+		line("Pity reached: your next pull is guaranteed, odds below are updated.", C.Good, true)
+	end
 	if Boxes.HasRarityAtLeast(box, Items.Rarities.Epic.Order) then
 		line(`Pity: {pity.SinceEpic}/{Boxes.Pity.EpicWithin} pulls to guaranteed Epic or better`, C.Coin, true)
 	end
@@ -157,13 +163,15 @@ local function showOdds(boxId: string)
 		line(`Pity: {pity.SinceLegendary}/{Boxes.Pity.LegendaryWithin} pulls to guaranteed Legendary or better`, C.Coin, true)
 	end
 	local current = ""
-	for _, entry in Boxes.ItemOdds(box) do
+	for _, entry in Boxes.ItemOdds(box, pity) do
 		if entry.Item.Rarity ~= current then
 			current = entry.Item.Rarity
-			line(`{current}: {box.Odds[current]}%`, rarityColor(current), true)
+			line(`{current}: {string.format("%.4g", odds[current])}%`, rarityColor(current), true)
 		end
-		line(`   {entry.Item.Name} ({entry.Item.Type}) {string.format("%.3g", entry.Percent)}%`, C.Muted)
+		line(`   {entry.Item.Name} ({entry.Item.Type}) {string.format("%.4g", entry.Percent)}%`, C.Muted)
 	end
+	line("Probabilities are rounded; the total of the displayed odds may not equal exactly 100%.", C.Muted)
+	line("Duplicates become Shards. Pity counts each pull, including every pull of a 10-pack.", C.Muted)
 	oddsWindow.Visible = true
 end
 
@@ -189,29 +197,51 @@ local function renderBoxPanel(container: Frame, vendor: boolean)
 		LayoutOrder = 99,
 		Parent = container,
 	})
+	-- Rows scroll, so the window fits on small screens.
+	local list = UIKit.new("ScrollingFrame", {
+		Size = UDim2.new(1, 0, 0, 380),
+		CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollBarThickness = 6,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		LayoutOrder = 1,
+		Parent = container,
+	}, { UIKit.new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }) })
 	local order = 0
-	for _, boxId in { "Kalye", "Basura" } do
+	local listHeight = 0
+	local restricted = player:GetAttribute("PaidRandomRestricted") ~= false
+	for _, boxId in Boxes.Shop do
 		local box = Boxes.Boxes[boxId]
+		if box.Phase then
+			continue
+		end
 		local owned = inv.Boxes[boxId] or 0
-		if not vendor and owned == 0 then
+		-- Robux boxes are sold only at the Sari-Sari counter (the vendor panel), like coin and ticket boxes
+		local robux = vendor and box.Products ~= nil and not restricted and Store.available(box.Products.One)
+		if not vendor and owned == 0 and not robux then
 			continue
 		end
 		if vendor and box.FreeOnly and owned == 0 then
 			continue
 		end
 		order += 1
+		-- Top button row (Open / coins / ticket) only when one of those buttons exists.
+		local topRow = owned > 0 or (vendor and (box.CoinPrice ~= nil or box.TicketCost ~= nil))
+		local rowHeight = 58 + (if topRow then 44 else 0) + (if robux then 44 else 0)
+		listHeight += rowHeight + 8
 		local row = UIKit.new("Frame", {
-			Size = UDim2.new(1, 0, 0, 104),
+			Size = UDim2.new(1, -10, 0, rowHeight),
 			BackgroundColor3 = C.Tile,
 			LayoutOrder = order,
-			Parent = container,
+			Parent = list,
 		}, { UIKit.corner(12) })
 		UIKit.icon(UIKit.Icons.Box, { Size = UDim2.fromOffset(44, 44), Position = UDim2.fromOffset(10, 8), Parent = row })
 		UIKit.label({ Size = UDim2.new(0.6, -60, 0, 22), Position = UDim2.fromOffset(62, 10), Text = box.Name, Parent = row })
 		UIKit.label({
 			Size = UDim2.new(0.6, -60, 0, 16),
 			Position = UDim2.fromOffset(62, 34),
-			Text = if owned > 0 then `You have {owned}` else "Drums, wipers and signs",
+			Text = if owned > 0 then `You have {owned}` else (box.Blurb or ""),
 			TextColor3 = C.Muted,
 			Font = UIKit.Fonts.Regular,
 			Parent = row,
@@ -231,7 +261,7 @@ local function renderBoxPanel(container: Frame, vendor: boolean)
 		end)
 		local buttons = UIKit.new("Frame", {
 			Size = UDim2.new(1, -20, 0, 36),
-			Position = UDim2.new(0, 10, 1, -44),
+			Position = UDim2.fromOffset(10, 60),
 			BackgroundTransparency = 1,
 			Parent = row,
 		}, { UIKit.new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6) }) })
@@ -241,27 +271,54 @@ local function renderBoxPanel(container: Frame, vendor: boolean)
 				open(boxId, payWith, status)
 			end)
 		end
+		if robux and box.Products then
+			-- Robux row (vendor only). The Odds button above is there before any purchase (Roblox policy).
+			local paid = UIKit.new("Frame", {
+				Size = UDim2.new(1, -20, 0, 36),
+				Position = UDim2.fromOffset(10, if topRow then 102 else 58),
+				BackgroundTransparency = 1,
+				Parent = row,
+			}, { UIKit.new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6) }) })
+			for _, pack in { { box.Products.One, "1 box" }, { box.Products.Ten, "10 boxes" } } do
+				local b = UIKit.button({
+					Size = UDim2.new(0.49, 0, 1, 0),
+					Text = `{pack[2]}  {Store.price(pack[1])}`,
+					BackgroundColor3 = Color3.fromRGB(0, 176, 111),
+					TextColor3 = C.Text,
+					Parent = paid,
+				})
+				b.Activated:Connect(function()
+					local ok, message = Store.buy(pack[1])
+					if not ok then
+						status.Text = message
+						status.TextColor3 = C.Bad
+					end
+				end)
+			end
+		end
 		if owned > 0 then
 			action("Open", "owned")
 		end
 		if vendor and box.CoinPrice then
 			action(`{box.CoinPrice} coins`, "coins")
 		end
-		if vendor and box.TicketCost then
+		if vendor and box.TicketCost and not box.FreeOnly then
 			action(`{box.TicketCost} ticket ({(player:GetAttribute("Tickets") :: number?) or 0})`, "ticket")
 		end
 	end
 	if order == 0 then
 		UIKit.label({
 			Size = UDim2.new(1, 0, 0, 40),
-			Text = "No boxes. Buy a Kalye Box at the sari-sari store, or find a Basura Box in the trash.",
+			Text = "No boxes. Buy them at the Sari-Sari Store (next to the Barangay Hall), or find a Basura Box in the trash.",
 			TextColor3 = C.Muted,
 			TextWrapped = true,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			LayoutOrder = 1,
-			Parent = container,
+			Parent = list,
 		})
+		listHeight = 48
 	end
+	list.Size = UDim2.new(1, 0, 0, math.min(listHeight, 400))
 end
 
 local shopWindow, shopBody, shopTitle = modal("BoxShop", 460, 20, UIKit.Icons.Box)
@@ -382,7 +439,10 @@ local function renderCollection(itemType: string)
 			UIKit.label({
 				Size = UDim2.new(1, -8, 0, 13),
 				Position = UDim2.new(0, 4, 1, -20),
-				Text = if mine and mine.Id == equippedId then "EQUIPPED" elseif mine and mine.Locked then "LOCKED" else template.Rarity,
+				Text = if mine and mine.Id == equippedId then "EQUIPPED"
+					elseif mine and mine.Locked then "LOCKED"
+					elseif not mine and template.Exclusive then "Kalye Pass"
+					else template.Rarity,
 				TextColor3 = color,
 				TextXAlignment = Enum.TextXAlignment.Center,
 				Parent = tile,
@@ -468,6 +528,12 @@ local function selectSlot(slot: string)
 	activeTool = if activeTool == slot then nil else slot
 	Remotes.SetActiveTool:InvokeServer(activeTool)
 	renderHotbar()
+	-- A refused tool (no item equipped, level too low) is set and cleared on the server in one go, so
+	-- the attribute may never change here: check what the server ended up with.
+	task.delay(0.5, function()
+		activeTool = player:GetAttribute("ActiveTool") :: string?
+		renderHotbar()
+	end)
 end
 
 -- The server can clear the tool too (e.g. drums stop when you walk away), so follow its attribute.
@@ -563,6 +629,16 @@ action("Slot3", Enum.KeyCode.Three, Enum.KeyCode.DPadRight, slotButtons.Sign, fu
 	selectSlot("Sign")
 end)
 
+Store.Open.Event:Connect(function(what: string)
+	if what == "Boxes" then
+		currentTab = "Boxes"
+		invStatus.Text = ""
+		shopWindow.Visible = false
+		invWindow.Visible = true
+		renderInventory()
+	end
+end)
+
 ------------------------------------------------------------------ Data
 
 local function apply(snap: Snapshot?)
@@ -580,6 +656,12 @@ player:GetAttributeChangedSignal("Tickets"):Connect(function()
 	apply(inv)
 end)
 player:GetAttributeChangedSignal("Shards"):Connect(function()
+	apply(inv)
+end)
+player:GetAttributeChangedSignal("PaidRandomRestricted"):Connect(function()
+	apply(inv)
+end)
+Store.PricesLoaded.Event:Connect(function()
 	apply(inv)
 end)
 task.spawn(function()

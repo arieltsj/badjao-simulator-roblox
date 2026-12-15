@@ -14,6 +14,10 @@ local Shops = require(Shared.GameData.Shops)
 local Remotes = require(Shared.Remotes)
 local PlayerData = require(script.Parent.PlayerData)
 local Analytics = require(script.Parent.Analytics)
+local KalyePass = require(script.Parent.KalyePass)
+
+-- Payouts that don't count for "earn coins from jobs" quests.
+local NOT_A_JOB = { Pickpocket = true, Stealing = true }
 
 local Coins = {}
 
@@ -109,6 +113,13 @@ function Coins.Pay(player: Player, baseAmount: number, source: string, applyVIP:
 	local data = PlayerData.Get(player)
 	if data then
 		Analytics.CoinSource(player, amount - overflow, data.Coins + data.Bank, source)
+	end
+	KalyePass.Track(player, source) -- one payout from this job
+	if not NOT_A_JOB[source] and amount - overflow > 0 then
+		KalyePass.Track(player, "Coins", amount - overflow)
+		if data and source ~= "Debug" then
+			data.LifetimeCoins += amount - overflow -- Hall of Fame
+		end
 	end
 	if overflow > 0 then
 		local now = os.clock()

@@ -54,6 +54,7 @@ UIKit.Icons = {
 	Sprint = "rbxassetid://84603467228551",
 	Star = "rbxassetid://126430481193745",
 	Ticket = "rbxassetid://71629853753690",
+	Trade = "rbxassetid://135507187277795",
 	Wiper = "rbxassetid://140537180825122",
 }
 

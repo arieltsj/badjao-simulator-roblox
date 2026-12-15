@@ -10,6 +10,7 @@ export type ItemTemplate = {
 	Type: ItemType,
 	Rarity: Rarity,
 	Aura: string?,
+	Exclusive: string?, -- "Pass1" = Kalye Pass season 1 reward; never in boxes
 }
 export type RarityInfo = {
 	Name: Rarity,
@@ -84,6 +85,11 @@ local list: { ItemTemplate } = {
 	{ Id = "SIGN_GOLDEN_FRAME", Name = "Golden frame sign", Type = "Sign", Rarity = "Legendary", Aura = "Spotlight" },
 	{ Id = "SIGN_BANDERITAS", Name = "Banderitas sign", Type = "Sign", Rarity = "Legendary", Aura = "Fiesta confetti" },
 	{ Id = "SIGN_SARIMANOK", Name = "Sarimanok sign", Type = "Sign", Rarity = "Mythic", Aura = "Glowing sarimanok spirit" },
+
+	-- Kalye Pass exclusives (premium track only, never in boxes). Season 1: Pasko.
+	{ Id = "SIGN_PAROL_S1", Name = "Parol sign", Type = "Sign", Rarity = "Legendary", Aura = "Parol lights", Exclusive = "Pass1" },
+	{ Id = "WIPER_TINSEL_S1", Name = "Tinsel wiper", Type = "Wiper", Rarity = "Legendary", Aura = "Christmas sparkle", Exclusive = "Pass1" },
+	{ Id = "DRUM_BELEN_S1", Name = "Belen drum", Type = "Drum", Rarity = "Legendary", Aura = "Falling star", Exclusive = "Pass1" },
 }
 
 local byId: { [string]: ItemTemplate } = {}

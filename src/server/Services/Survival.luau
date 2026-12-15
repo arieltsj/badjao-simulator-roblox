@@ -14,6 +14,7 @@ local Stats = require(Shared.GameData.Stats)
 local Remotes = require(Shared.Remotes)
 local PlayerData = require(script.Parent.PlayerData)
 local Analytics = require(script.Parent.Analytics)
+local KalyePass = require(script.Parent.KalyePass)
 
 local Survival = {}
 
@@ -104,6 +105,10 @@ function Survival.Wake(player: Player, hunger: number?)
 		root.Anchored = false
 	end
 	setGutomIcon(player, false)
+	local prompt = root and root:FindFirstChild("RevivePrompt")
+	if prompt then
+		prompt:Destroy()
+	end
 	player:SetAttribute("KnockedOut", nil)
 	player:SetAttribute("KnockoutEndsAt", nil)
 end
@@ -123,6 +128,105 @@ local function knockoutDuration(player: Player): number
 	local inStreak = #recent >= streak.Count
 	player:SetAttribute("GutomStreak", inStreak or nil) -- Phase 2: revives give no Honor during a streak
 	return if inStreak then streak.KnockoutSeconds else Stats.Hunger.KnockoutSeconds
+end
+
+------------------------------------------------------------------ Revive
+
+local reviveHonorAt: { [string]: number } = {} -- "helperId:faintedId" -> os.clock() of the last Honor reward
+
+-- The cheapest food in the bag (scavenged-only food counts as free), or nil if the bag is empty.
+local function cheapestFood(bag: { [string]: number }): Foods.Food?
+	local best: Foods.Food? = nil
+	for foodId, count in bag do
+		local food = Foods.ById[foodId]
+		if food and count > 0 and (not best or (food.Price or 0) < (best.Price or 0)) then
+			best = food
+		end
+	end
+	return best
+end
+
+-- helper feeds fainted from their own bag. Returns (ok, message for the helper).
+function Survival.Revive(helper: Player, fainted: Player, allowSelf: boolean?): (boolean, string)
+	if not knocked[fainted] then
+		return false, "They're already awake."
+	end
+	if helper == fainted and not allowSelf then
+		return false, "You can't feed yourself while fainted."
+	end
+	if knocked[helper] and helper ~= fainted then
+		return false, "You're knocked out."
+	end
+	local helperData = PlayerData.Get(helper)
+	if not helperData then
+		return false, "Data not loaded."
+	end
+	local a, b = rootOf(helper), rootOf(fainted)
+	if helper ~= fainted and (not a or not b or (a.Position - b.Position).Magnitude > Stats.Revive.MaxDistance + 2) then
+		return false, "Walk closer."
+	end
+	local food = cheapestFood(helperData.FoodBag)
+	if not food then
+		return false, "You need food in your bag to revive someone. Buy some at a stall!"
+	end
+	local count = helperData.FoodBag[food.Id]
+	helperData.FoodBag[food.Id] = if count > 1 then count - 1 else nil
+	pushFoodBag(helper)
+
+	Survival.Wake(fainted, math.max(Stats.Hunger.WakeUpHunger, food.Hunger))
+	notify(fainted, `{helper.DisplayName} fed you {food.Name}. Salamat!`, "good")
+
+	PlayerData.AddXP(helper, Stats.Revive.XP)
+	local key = `{helper.UserId}:{fainted.UserId}`
+	local now = os.clock()
+	for k, t in reviveHonorAt do -- keyed by UserId, so leaving and rejoining doesn't reset it
+		if now - t >= Stats.Revive.PairHonorCooldown then
+			reviveHonorAt[k] = nil
+		end
+	end
+	local message = `You fed {fainted.DisplayName} {food.Name}. +{Stats.Revive.XP} XP`
+	if fainted:GetAttribute("GutomStreak") then
+		message ..= " (no Honor: they keep fainting)"
+	elseif reviveHonorAt[key] and now - reviveHonorAt[key] < Stats.Revive.PairHonorCooldown then
+		message ..= " (no Honor: you revived them recently)"
+	else
+		reviveHonorAt[key] = now
+		PlayerData.AddHonor(helper, Stats.Honor.Changes.Revive)
+		if helper ~= fainted then
+			KalyePass.Track(helper, "Revive") -- same anti-farm rules as the Honor
+		end
+		message ..= `, +{Stats.Honor.Changes.Revive} Honor`
+	end
+	Analytics.Custom(helper, "Revived", 1, Analytics.Fields("Food - " .. food.Id))
+	return true, message
+end
+
+-- The "Feed" prompt lives on the fainted player's root part. The fainted player's own client hides it.
+local function setRevivePrompt(player: Player, on: boolean)
+	local root = rootOf(player)
+	local existing = root and root:FindFirstChild("RevivePrompt")
+	if not on then
+		if existing then
+			existing:Destroy()
+		end
+		return
+	end
+	if not root or existing then
+		return
+	end
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "RevivePrompt"
+	prompt.ActionText = "Feed (Revive)"
+	prompt.ObjectText = player.DisplayName .. " fainted"
+	prompt.HoldDuration = Stats.Revive.HoldSeconds
+	prompt.MaxActivationDistance = Stats.Revive.MaxDistance
+	prompt.RequiresLineOfSight = false
+	prompt:SetAttribute("Owner", player.UserId)
+	prompt.Parent = root
+	prompt.Triggered:Connect(function(helper)
+		local ok, message = Survival.Revive(helper, player)
+		notify(helper, message, if ok then "good" else nil)
+	end)
 end
 
 function Survival.Knockout(player: Player, seconds: number?)
@@ -145,6 +249,7 @@ function Survival.Knockout(player: Player, seconds: number?)
 		root.CFrame = root.CFrame * CFrame.new(0, -2, 0) * CFrame.Angles(math.rad(-90), 0, 0)
 	end
 	setGutomIcon(player, true)
+	setRevivePrompt(player, true)
 	player:SetAttribute("KnockedOut", true)
 	player:SetAttribute("KnockoutEndsAt", workspace:GetServerTimeNow() + duration)
 	notify(player, "Starving! You fainted from hunger.", "bad")
@@ -272,8 +377,9 @@ function Survival.Eat(player: Player, foodId: unknown): (boolean, string)
 	PlayerData.Sync(player)
 	pushFoodBag(player)
 	if data.Mood == "Sad" and moodBefore ~= "Sad" then
-		notify(player, "Too much sad food... you feel Sadjao.", "bad")
+		notify(player, `Too much sad food... you feel {Stats.Titles.Sad}. No drumming until you cheer up.`, "bad")
 	end
+	KalyePass.Track(player, "Eat")
 	return true, "Ate " .. food.Name .. " (+" .. food.Hunger .. " hunger)."
 end
 

@@ -15,6 +15,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Items = require(Shared.GameData.Items)
 local Jobs = require(Shared.GameData.Jobs)
+local Stats = require(Shared.GameData.Stats)
 local DrumSongs = require(Shared.GameData.DrumSongs)
 local Remotes = require(Shared.Remotes)
 local PlayerData = require(script.Parent.PlayerData)
@@ -34,6 +35,7 @@ type Session = {
 	CrowdMax: number,
 	Crowd: { NPCs.NPC },
 	Arrived: { [NPCs.NPC]: boolean },
+	Spots: { [NPCs.NPC]: Vector3 }, -- where each crowd member stands
 	Prop: BasePart,
 	Track: AnimationTrack?,
 	Position: Vector3,
@@ -127,6 +129,7 @@ local function releaseCrowd(s: Session)
 	end
 	table.clear(s.Crowd)
 	table.clear(s.Arrived)
+	table.clear(s.Spots)
 end
 
 function Drums.Stop(player: Player, reason: string?)
@@ -178,6 +181,9 @@ local function start(player: Player)
 	if humanoid.Sit or player:GetAttribute("Begging") then
 		return refuse("Stand up first to play drums.")
 	end
+	if player:GetAttribute("Mood") == "Sad" and Stats.Mood.Sadjao.DrumsDisabled then
+		return refuse(`You're too sad to drum ({Stats.Titles.Sad}). Eat happy food or nap at home.`)
+	end
 	local template = equippedDrum(player)
 	if not template then
 		return refuse("Equip a drum in your Bag first.")
@@ -194,6 +200,7 @@ local function start(player: Player)
 		CrowdMax = math.max(1, math.floor(cfg.CrowdBase * multiplier + 0.5)),
 		Crowd = {},
 		Arrived = {},
+		Spots = {},
 		Prop = makeProp(root, template),
 		Track = playAnimation(humanoid),
 		Position = root.Position,
@@ -214,19 +221,44 @@ end
 
 ------------------------------------------------------------------ Crowd
 
--- Spots on a ring in front of and around the drummer, filled front first.
-local function crowdSpot(s: Session, root: BasePart, index: number): Vector3
-	local angles = { 0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180 }
-	local angle = math.rad(angles[((index - 1) % #angles) + 1])
+-- Points on two rings in front of and around the drummer, front first.
+local ANGLES = { 0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180 }
+local function ringPoint(s: Session, root: BasePart, index: number): Vector3
+	local angle = math.rad(ANGLES[((index - 1) % #ANGLES) + 1])
 	local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
 	local forward = if look.Magnitude > 0.1 then look.Unit else Vector3.new(0, 0, -1)
 	local dir = CFrame.fromAxisAngle(Vector3.yAxis, angle):VectorToWorldSpace(forward)
-	local ring = cfg.CrowdDistance + if index > #angles then 3 else 0
+	local ring = cfg.CrowdDistance + if index > #ANGLES then 3 else 0
 	return s.Position + dir * ring
+end
+
+-- The next free crowd place on open ground (not inside a shop or stall, on a counter or in a wall),
+-- so every watcher really walks over and stands around the drummer.
+local function crowdSpot(s: Session, root: BasePart): Vector3?
+	for index = 1, #ANGLES * 2 do
+		local p = NPCs.OpenGround(ringPoint(s, root, index))
+		if p then
+			local free = true
+			for _, q in s.Spots do
+				if (q - p).Magnitude < 2.5 then
+					free = false
+					break
+				end
+			end
+			if free then
+				return p
+			end
+		end
+	end
+	return nil
 end
 
 local function recruit(player: Player, s: Session, root: BasePart)
 	if #s.Crowd >= s.CrowdMax then
+		return
+	end
+	local spot = crowdSpot(s, root)
+	if not spot then
 		return
 	end
 	local npc = NPCs.FindFree(s.Position, cfg.RecruitRadius)
@@ -235,7 +267,7 @@ local function recruit(player: Player, s: Session, root: BasePart)
 	end
 	NPCs.Claim(npc, "Drums")
 	table.insert(s.Crowd, npc)
-	local spot = crowdSpot(s, root, #s.Crowd)
+	s.Spots[npc] = spot
 	task.spawn(function()
 		if NPCs.WalkTo(npc, spot) and sessions[player] == s and npc.Owner == "Drums" then
 			NPCs.Face(npc, s.Position)
@@ -251,6 +283,7 @@ local function recruit(player: Player, s: Session, root: BasePart)
 			if i then
 				table.remove(s.Crowd, i)
 			end
+			s.Spots[npc] = nil
 			NPCs.Release(npc)
 		end
 	end)
@@ -361,6 +394,11 @@ local function watch(player: Player)
 	end)
 	player.CharacterRemoving:Connect(function()
 		Drums.Stop(player)
+	end)
+	player:GetAttributeChangedSignal("Mood"):Connect(function()
+		if player:GetAttribute("Mood") == "Sad" and sessions[player] and Stats.Mood.Sadjao.DrumsDisabled then
+			Drums.Stop(player, `You're too sad to keep drumming ({Stats.Titles.Sad}).`)
+		end
 	end)
 end
 

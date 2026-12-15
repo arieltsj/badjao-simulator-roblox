@@ -27,7 +27,7 @@ local Goals = require(script.Parent.Goals)
 local Begging = {}
 
 local cfg = Jobs.Begging
-type Beggar = { Seat: Seat, Sign: BasePart?, Position: Vector3 }
+type Beggar = { Seat: Seat, Sign: BasePart?, Position: Vector3, Track: AnimationTrack? }
 local beggars: { [Player]: Beggar } = {}
 local allowedSit: { [Player]: Seat } = {} -- set by the Beg request, checked when the seat's occupant changes
 local lastRoll: { [Model]: { [Player]: number } } = {}
@@ -116,6 +116,38 @@ local function attachSign(player: Player, template: Items.ItemTemplate): BasePar
 	return sign
 end
 
+local sitAnimation = Instance.new("Animation")
+sitAnimation.AnimationId = cfg.SitAnimationId
+
+-- Plays the floor-sit pose and lifts the seat so the hips rest on the ground instead of sinking into it
+-- (the pose lowers the hips about 2 studs below the root; how far depends on the avatar's scale).
+local function playSitPose(character: Model, humanoid: Humanoid, seat: Seat, ground: Vector3): AnimationTrack?
+	local animator = humanoid:FindFirstChildOfClass("Animator")
+	if not animator then
+		return nil
+	end
+	local track = animator:LoadAnimation(sitAnimation)
+	track.Priority = Enum.AnimationPriority.Action
+	track.Looped = true
+	track:Play(0.2)
+	task.delay(0.4, function()
+		if not seat.Parent or not track.IsPlaying then
+			return
+		end
+		local lowest = math.huge
+		for _, name in { "LowerTorso", "LeftLowerLeg", "RightLowerLeg", "LeftFoot", "RightFoot" } do
+			local part = character:FindFirstChild(name)
+			if part and part:IsA("BasePart") then
+				lowest = math.min(lowest, part.Position.Y)
+			end
+		end
+		if lowest < math.huge then
+			seat.CFrame += Vector3.new(0, ground.Y + cfg.SitHipClearance - lowest, 0)
+		end
+	end)
+	return track
+end
+
 local function stopBegging(player: Player)
 	local b = beggars[player]
 	if not b then
@@ -124,6 +156,10 @@ local function stopBegging(player: Player)
 	beggars[player] = nil
 	if b.Sign then
 		b.Sign:Destroy()
+	end
+	if b.Track then
+		b.Track:Stop(0.2)
+		b.Track:Destroy()
 	end
 	b.Seat:Destroy()
 	player:SetAttribute("Begging", nil)
@@ -202,6 +238,7 @@ local function startBegging(player: Player)
 			Seat = seat,
 			Sign = currentSign and attachSign(player, currentSign),
 			Position = ground,
+			Track = playSitPose(occupant.Parent :: Model, occupant, seat, ground),
 		}
 		player:SetAttribute("Begging", true)
 		Goals.Mark(player, "Begged")
